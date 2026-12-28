@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+- The Mac app opens in its own window and exports MP4 with WebKit, which is part of macOS. It no longer needs Chrome, and Macs with Apple chips no longer ask for Rosetta. An installed Chrome, Edge, Brave or Chromium is still used for exports.
+- Export mixes timeline audio with FFmpeg 8 and newer.
+- Exported video streams state BT.709 limited range, matching the file's tags.
+
 ## 0.1.0 — release candidate
 
 - Start with an empty timeline or develop an idea, script, title and thumbnail in the same project.

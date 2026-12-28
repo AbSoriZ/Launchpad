@@ -15,6 +15,7 @@ const sourceOnly = [
   '.github/pull_request_template.md', '.github/workflows/checks.yml',
   '.github/workflows/release.yml', '.gitignore', 'AGENTS.md', 'SECURITY.md', 'launchpad.ico', 'package-lock.json',
   'launcher/Launcher.cs', 'launcher/Respawn.cs', 'launcher/build.ps1',
+  'launcher/mac/Window.swift', 'launcher/mac/build.sh', 'launcher/mac/LaunchpadWindow',
   'test/desktop-packages.mjs', 'test/desktop-safety.mjs', 'test/edit-ask.mjs',
   'test/editor-commands.mjs', 'test/local-client.mjs', 'test/media-import.mjs',
   'test/project-zip.mjs', 'test/transfer.mjs', 'test/packaged-start.mjs', 'test/providers.mjs', 'test/restart-reload.mjs',
@@ -109,7 +110,7 @@ async function checkArchives(program) {
   const targets = [
     ['mac', bundleEntries, base + 'Resources/app/', [
       'Launchpad.app/', base, base + 'Info.plist', base + 'PkgInfo', base + 'MacOS/',
-      base + 'MacOS/launchpad', base + 'Resources/', base + 'Resources/Launchpad.icns',
+      base + 'MacOS/launchpad', base + 'MacOS/LaunchpadWindow', base + 'Resources/', base + 'Resources/Launchpad.icns',
       base + 'Resources/app/', 'How to open.txt', 'README.md',
     ]],
     ['linux', () => desktopEntries('linux'), 'Launchpad/app/', ['Launchpad/Launchpad.sh', 'Launchpad/README.md']],

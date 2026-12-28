@@ -4,7 +4,7 @@
 
 ## First launch on Mac
 
-Double-click **Launchpad.app** after moving it to Applications. See the approval instructions below if macOS blocks the first launch. Launchpad checks for Node.js 22.12 or newer, FFmpeg, ffprobe and Chrome or a compatible browser. When everything is ready, the editor opens automatically.
+Double-click **Launchpad.app** after moving it to Applications. See the approval instructions below if macOS blocks the first launch. Launchpad checks for Node.js 22.12 or newer, FFmpeg and ffprobe. It opens in its own window and needs no browser. When everything is ready, the editor opens automatically.
 
 If anything is missing, select the suggested download or guide, finish installing that item and click **Check Again**. The setup window stays available while you install. **Open Editor** lets you postpone media or browser setup. Launchpad checks again the next time it opens. You approve and run any installers yourself.
 
@@ -24,11 +24,11 @@ Extract the ZIP before launching. Keep the application files together.
 - **Linux** — From the extracted Launchpad folder run `sh Launchpad.sh`. The launcher uses the Node installation on your PATH.
 - **Windows portable** — Double-click **Launchpad.cmd**. If you already use the Windows WebView2 edition, keep using Launchpad.exe with its existing data folder.
 
-Chrome, Chromium, Edge or Brave can provide a dedicated window. Otherwise the app opens in the default browser. Keep that tab open while working. Launchpad uses local port 4477.
+The Mac app has its own window. On Windows and Linux, Chrome, Chromium, Edge or Brave can provide a dedicated window. Otherwise the app opens in the default browser. Keep that tab open while working. Launchpad uses local port 4477.
 
 ## Menus and shortcuts
 
-Use the menus inside the window. On Mac the menu bar at the top of the screen belongs to the browser. Click **Idea**, **Script**, **Video**, **Title & thumbnail**, **Preview**, **Details** or **Publish** in the top row. In a smaller window, click the current step for the list. **View → All Projects** returns to Home. Choose **Launchpad** for Settings, Restart and Quit. **File** opens and saves projects. **Edit** acts on the current project or timeline. **View** switches editor modes and themes. **Help** includes keyboard shortcuts.
+Use the menus inside the window. On Mac the menu bar at the top of the screen has only Edit, View and Window commands. Click **Idea**, **Script**, **Video**, **Title & thumbnail**, **Preview**, **Details** or **Publish** in the top row. In a smaller window, click the current step for the list. **View → All Projects** returns to Home. Choose **Launchpad** for Settings, Restart and Quit. **File** opens and saves projects. **Edit** acts on the current project or timeline. **View** switches editor modes and themes. **Help** includes keyboard shortcuts.
 
 Use **⌘S** to save, **⇧⌘S** to save a copy and, in Edit mode, **⌘Z** and **⇧⌘Z** to undo and redo. On Mac and Windows, **Browse** in Export lets you choose the destination MP4. You can also type the folder and filename.
 
@@ -69,6 +69,6 @@ Right-click a note to edit it, move it to the playhead or mark it done. Right-cl
 
 Select clips or a note. Use **Ctrl+X** to cut or **Ctrl+C** to copy (**⌘X** or **⌘C** on Mac). Right-click the destination and choose **Paste** to place the selection at that frame. If the clips would overlap existing media, choose another spot. Cut leaves a gap. **Ctrl+V** or **⌘V** pastes at the playhead. Within the same timeline, compatible rows set the destination track. Clicking another kind of row uses the original tracks. Groups keep their spacing. Cut notes keep their conversation and status. Copied notes start open with the same text and duration. Undo once to remove the paste and again to restore the cut.
 
-Standalone projects use the included renderer on all three systems. Install Node.js LTS (22.12 or newer), FFmpeg and ffprobe, and Chrome or Edge with GPU acceleration and hardware H.264 encoding available. On Mac, install the browser in Applications. Older workspace projects with custom graphics, stems or native renderers still need their original tools and media.
+Standalone projects use the included renderer on all three systems. Install Node.js LTS (22.12 or newer), FFmpeg and ffprobe, and Chrome or Edge with GPU acceleration and hardware H.264 encoding available. The Mac app exports with the system's own engine and needs no browser; an installed Chrome or Edge in Applications is used when there is one. Older workspace projects with custom graphics, stems or native renderers still need their original tools and media.
 
 Check the release notes for tested platforms and known issues. Before starting an important project, try a short import, save, reopen and MP4 export on your computer.

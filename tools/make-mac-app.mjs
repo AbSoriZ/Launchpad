@@ -7,8 +7,10 @@
 //                                              then ready to open; on Windows the files cannot be marked as programs)
 // The zip is written here instead of with a zip program because it has to carry the Mac's "this file is a
 // program" mark for the launcher, which Windows tools drop.
-// What the bundle needs on the Mac: Node.js 22.12 or newer, and Chrome, Edge, Brave or Chromium for the app's own
-// window (without one the app opens in the default browser). Its data goes to
+// What the bundle needs on the Mac: Node.js 22.12 or newer. Its window and its exports are drawn by WebKit, which is
+// part of macOS, through the window program launcher/mac/LaunchpadWindow (built on a Mac by launcher/mac/build.sh and
+// kept in the repository, because this script also runs where it cannot be compiled). An installed Chrome, Edge,
+// Brave or Chromium is still used for exports when there is one. Its data goes to
 // ~/Library/Application Support/Launchpad.
 import fs from 'node:fs';
 import path from 'node:path';
@@ -29,6 +31,8 @@ export const LAUNCHER = String.raw`#!/bin/sh
 NAME="Launchpad"
 export PATH="/opt/homebrew/bin:/usr/local/bin:/opt/local/bin:$HOME/.local/bin:$PATH"
 APP="$(cd "$(dirname "$0")/../Resources/app" && pwd)"
+# The window program beside this file draws Launchpad's window and its exports with WebKit, which is part of macOS.
+WINDOW="$(cd "$(dirname "$0")" && pwd)/LaunchpadWindow"
 LOGFILE="$HOME/Library/Application Support/$NAME/app-window.log"
 
 say() { /usr/bin/osascript -e "display dialog \"$1\" with title \"$NAME\" buttons {\"OK\"} default button 1 with icon caution" >/dev/null 2>&1; }
@@ -71,6 +75,7 @@ check_setup() {
       fi
     done
   done
+  if [ "$BROWSER_STATUS" = "Install Chrome" ] && executable "$WINDOW"; then BROWSER_STATUS="Ready (built in)"; fi
   # Check the same custom executable that the editor and renderer will actually use.
   if executable "$LAUNCHPAD_ENGINE"; then
     BROWSER_STATUS="Ready (custom browser)"
@@ -135,6 +140,8 @@ done
 
 
 export PATH="$(dirname "$NODE"):$PATH"
+# Launchpad's own window. It reports a start that failed itself. LAUNCHPAD_ENGINE asks for a browser's window instead.
+if [ -z "$LAUNCHPAD_ENGINE" ] && executable "$WINDOW"; then exec "$WINDOW" "$NODE" "$APP/app.mjs"; fi
 "$NODE" "$APP/app.mjs"
 code=$?
 case "$code" in
@@ -152,10 +159,11 @@ export function infoPlist(version) {
     ['CFBundleExecutable', 'launchpad'], ['CFBundleIconFile', 'Launchpad'], ['CFBundleInfoDictionaryVersion', '6.0'],
     ['LSMinimumSystemVersion', '11.0'],
   ];
-  // LSUIElement: the bundle's own process is the hidden one that runs the app; the window belongs to the browser
-  // engine. Without this the Dock would show a second, bouncing icon that never opens a window.
+  // The launcher is a script, which says nothing about the chip it is for: without LSArchitecturePriority a Mac with
+  // an Apple chip takes the app for an Intel one and asks to install Rosetta. The bundle's process becomes the window
+  // program (the launcher hands over to it), so the app has its Dock icon and menu bar like any other.
   return ['<?xml version="1.0" encoding="UTF-8"?>', '<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">', '<plist version="1.0">', '<dict>',
-    ...pairs.map(([k, v]) => `  <key>${k}</key><string>${v}</string>`), '  <key>LSUIElement</key><true/>', '  <key>NSHighResolutionCapable</key><true/>', '</dict>', '</plist>', ''].join('\n');
+    ...pairs.map(([k, v]) => `  <key>${k}</key><string>${v}</string>`), '  <key>LSArchitecturePriority</key><array><string>arm64</string><string>x86_64</string></array>', '  <key>NSHighResolutionCapable</key><true/>', '</dict>', '</plist>', ''].join('\n');
 }
 
 /** A Mac icon file from the pictures already inside launchpad.ico (32, 64 and 256 pixels; nothing is scaled up). */
@@ -184,6 +192,7 @@ export function bundleEntries(root = ROOT) {
   const version = JSON.parse(fs.readFileSync(path.join(root, 'package.json'), 'utf8')).version;
   dir(BUNDLE); dir(base); file(`${base}/Info.plist`, infoPlist(version)); file(`${base}/PkgInfo`, 'APPL????');
   dir(`${base}/MacOS`); file(`${base}/MacOS/launchpad`, LAUNCHER, RUNS);
+  file(`${base}/MacOS/LaunchpadWindow`, fs.readFileSync(path.join(root, 'launcher', 'mac', 'LaunchpadWindow')), RUNS);   // built by launcher/mac/build.sh
   dir(`${base}/Resources`); file(`${base}/Resources/Launchpad.icns`, icnsFromIco(fs.readFileSync(path.join(root, 'launchpad.ico'))));
   dir(`${base}/Resources/app`);
   for(const item of programEntries(root)) file(base+'/Resources/app/'+item.name,item.data,item.mode);

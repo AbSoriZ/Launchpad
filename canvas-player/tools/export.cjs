@@ -99,10 +99,13 @@ const cleanup = async () => { try { if (browser) await browser.close(); } catch 
 
   // ffmpeg: the hardware H.264 stream is copied (no re-encode) with the narration master; timestamps are frame numbers. It starts with the FIRST encoded chunk, so the colour tags
   // are what the encoder reports (colorSpace of the first decoderConfig), not an assumption: an unset field is BT.709 (the HD default); full range -> -color_range pc.
+  // Our own I420 frames are BT.709 limited range whatever the encoder writes into the stream about them (WebKit's marks every
+  // stream full range and leaves the samples as given): the stream is made to say what the file's tags say.
+  const OWN_FRAMES = 'h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1';
   const afrom = FIRST / fps; let muxDone, pipeErr, mErr = '', tagInfo = null;
   function startMux(range, tags) {
     const mArgs = ['-hide_banner', '-nostdin', '-n', '-loglevel', 'warning', '-fflags', '+genpts', '-r', String(fps), '-f', 'h264', '-i', 'pipe:0', '-ss', String(afrom), '-t', String(FRAMES / fps), '-i', AUDIO,
-      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-bsf:v', 'setts=pts=N/(' + fps + '*TB):dts=N/(' + fps + '*TB):duration=1/(' + fps + '*TB)', '-video_track_timescale', String(fps * 1000), '-c:a', 'aac', '-b:a', '192k',
+      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-bsf:v', (YUV ? OWN_FRAMES + ',' : '') + 'setts=pts=N/(' + fps + '*TB):dts=N/(' + fps + '*TB):duration=1/(' + fps + '*TB)', '-video_track_timescale', String(fps * 1000), '-c:a', 'aac', '-b:a', '192k',
       '-colorspace', tags.m, '-color_primaries', tags.p, '-color_trc', tags.tr, '-color_range', range, '-t', String(FRAMES / fps), '-movflags', '+faststart', OUT];
     mux = spawn(FFMPEG, mArgs, { stdio: ['pipe', 'ignore', 'pipe'] }); mux.stderr.on('data', (d) => { mErr += d; });
     muxDone = new Promise((res, rej) => { mux.on('error', rej); mux.on('close', (c) => (c ? rej(new Error('ffmpeg mux exited ' + c + ': ' + mErr.slice(-500))) : res())); });

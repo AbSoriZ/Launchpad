@@ -24,7 +24,7 @@ Open [Releases](https://github.com/AbSoriZ/Launchpad/releases) and expand **Asse
 | macOS | `Launchpad-mac.zip` | Move `Launchpad.app` to Applications. The app is unsigned. [Read the first-launch guide](START-HERE.md). |
 | Linux | `Launchpad-linux.zip` | Run `sh Launchpad.sh` in the extracted folder. |
 
-Install [Node.js LTS](https://nodejs.org/en/download) (22.12 or later). Install [FFmpeg and ffprobe](https://ffmpeg.org/download.html) for media processing. MP4 export uses Chrome or Edge with hardware H.264 encoding. [Check a download](RELEASE.md#install-an-update).
+Install [Node.js LTS](https://nodejs.org/en/download) (22.12 or later). Install [FFmpeg and ffprobe](https://ffmpeg.org/download.html) for media processing. On Windows and Linux, MP4 export uses Chrome or Edge with hardware H.264 encoding. The Mac app needs no browser. [Check a download](RELEASE.md#install-an-update).
 
 1. Choose **File → New Project**, select a format and create an empty timeline.
 2. Import video and switch to **Edit**. Trim a clip, move it, or right-click to add a note.

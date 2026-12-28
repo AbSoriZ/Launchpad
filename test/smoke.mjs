@@ -293,6 +293,16 @@ await test('Mac version: where things live, which browser draws the window, and 
   assert.equal(at('MacOS/launchpad').mode & 0o111, 0o111, 'the launcher must be marked as a program'); assert.equal(at('Info.plist').mode & 0o111, 0);
   const sh = at('MacOS/launchpad').data.toString(); assert.ok(sh.startsWith('#!/bin/sh\n') && !sh.includes('\r') && sh.includes('/opt/homebrew/bin/node') && sh.includes('Resources/app'));
   assert.ok(at('Info.plist').data.toString().includes('<key>CFBundleExecutable</key><string>launchpad</string>'));
+  // The Mac needs no other browser: the bundle carries its own window program, for both chips, and says so to the system.
+  assert.equal(at('MacOS/LaunchpadWindow').mode & 0o111, 0o111, 'the window program must be marked as a program');
+  assert.equal(at('MacOS/LaunchpadWindow').data.readUInt32BE(0), 0xcafebabe, 'the window program must be built for both chips');
+  assert.ok(sh.includes('exec "$WINDOW" "$NODE" "$APP/app.mjs"') && sh.includes('Ready (built in)'));
+  assert.ok(at('Info.plist').data.toString().includes('<key>LSArchitecturePriority</key><array><string>arm64</string>') && !at('Info.plist').data.toString().includes('LSUIElement'));
+  { const have = (...files) => (f) => files.includes(f), chrome = '/Applications/Google Chrome.app/Contents/MacOS/Google Chrome', host = '/Applications/Launchpad.app/Contents/MacOS/LaunchpadWindow';
+    assert.deepEqual(E.renderEngine(have(chrome, host), 'darwin', { LAUNCHPAD_WEBKIT: host }), { program: chrome, webkit: false }, 'an installed browser renders first');
+    assert.deepEqual(E.renderEngine(have(host), 'darwin', { LAUNCHPAD_WEBKIT: host }), { program: host, webkit: true }, 'else the Mac host renders');
+    assert.deepEqual(E.renderEngine(have(host), 'linux', { LAUNCHPAD_WEBKIT: host }), { program: null, webkit: false });
+    assert.deepEqual(E.renderEngine(have(), 'darwin', {}), { program: null, webkit: false }); }
   assert.ok(!names.some((n) => /\/data\/|secrets|app-window|\.exe$|\/test\//.test(n)), 'no data, secrets or Windows files in the bundle');
   const icns = at('Resources/Launchpad.icns').data; assert.equal(icns.subarray(0, 4).toString('latin1'), 'icns'); assert.equal(icns.readUInt32BE(4), icns.length);
   // the zip: every entry is there, says it comes from Unix, and carries its mode
