@@ -16,6 +16,7 @@ node_modules/
 
 # Local builds and runtime files
 /dist/
+/releases/
 *.exe
 *.log
 *.tmp

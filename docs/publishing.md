@@ -37,38 +37,41 @@ Use Git Credential Manager’s browser sign-in if prompted. Do not paste account
 
 Refresh the repository. Confirm the README, screenshot, MIT license and single initial commit are visible. Check **Actions → Source checks**. Under **Settings → Advanced Security**, enable private vulnerability reporting for the public repository. Check that Issues are enabled. Add topics such as **video-editor**, **video-editing**, **mcp** and **ai-agents** under About.
 
-## 4. Rehearse a desktop release
+## 4. Push one new version tag
 
-Under **Actions → Desktop release → Run workflow**, choose **main**, leave **release_tag** empty and leave **create_draft** unchecked. Start the run. It builds the desktop packages and checks them on Windows, macOS and Linux. It does not create a release.
+Wait for **Source checks** to pass on the commit you want to release. The commit must include the tag-triggered workflow. In PowerShell, check that the working tree is clean and that the hash matches the tested commit.
 
-Open the completed run, scroll to **Artifacts** and download **desktop**. Extract this outer archive first. Use the [checksum commands](../RELEASE.md#install-an-update) before opening the ZIP for your OS. On Windows and a real Mac, try the following with disposable media.
+```powershell
+git status --short --branch
+git rev-parse HEAD
+node -p "require('./package.json').version"
+```
+
+Use a new version. For example, if the package version is `0.1.1` and the tag is unused, run
+
+```powershell
+git tag -a v0.1.1 -m "Launchpad 0.1.1"
+git push origin v0.1.1
+```
+
+Open **Actions → Desktop release** to watch the run. The tag push starts it automatically. It builds one set of ZIPs, checks those same files on Windows, macOS and Linux and attaches them to an unpublished draft. Leave existing tags in place.
+
+## 5. Test the draft downloads
+
+Open **Releases** and select the draft for your tag. Download the ZIP for your OS and **SHA256SUMS.txt**. Use the [checksum commands](../RELEASE.md#install-an-update) before extracting. On Windows and a real Mac, try the following with disposable media.
 
 - Launch from the extracted package. Check the first-launch prompts, file picker, menus and keyboard shortcuts.
 - Create an empty project, import a clip with audio, trim, add a note and undo. Save, quit and reopen.
 - Export a short MP4 and play it with sound. Export a project ZIP, open it on the other machine and verify the media.
 - Verify the manual opens and a new OS profile starts with an empty library. Note any missing prerequisites, unsigned app warnings or GPU limitations.
 
-The automated startup checks do not test every native dialog or GPU. If a check fails, correct the code, push a new commit and repeat before tagging.
+The automated startup checks do not cover every native dialog or GPU. If a test reveals a problem, keep the draft unpublished. Fix the code and use a new version tag.
 
-## 5. Tag the first tested version
+## 6. Review and publish the downloads
 
-Use the commit you just tested. Confirm the version and compare the full commit hash with the successful run. These commands assume version 0.1.0.
-
-```powershell
-git status --short --branch
-git rev-parse HEAD
-node -p "require('./package.json').version"
-git tag -a v0.1.0 -m "Launchpad 0.1.0"
-git push origin v0.1.0
-```
-
-Pushing the tag starts another verification run. Wait for it to pass. If a tag exists, inspect it before proceeding. Keep published tags immutable.
-
-## 6. Prepare and publish the downloads
-
-1. Run **Desktop release** manually again using **main**. Enter **v0.1.0** for **release_tag**, select **create_draft** and start the run. This rebuilds and checks the tagged source. Successful checks allow the workflow to create an unpublished draft.
+1. For a failed workflow, follow [the retry instructions](../RELEASE.md#from-version-tag-to-release-draft). A queued job is still waiting for a runner. Leave it running.
 2. Open **Releases**, edit the draft and inspect the release notes. Include the main changes, tested systems and limitations. Mention the unsigned Mac build. For an early testing release, select **Set as a pre-release**.
-3. Verify the draft includes **Launchpad-windows.zip**, **Launchpad-mac.zip**, **Launchpad-linux.zip** and **SHA256SUMS.txt**. Check these exact downloads against the draft checksum file. Build timestamps can change checksums between runs. Try the actual packages before publishing.
+3. Verify the draft includes **Launchpad-windows.zip**, **Launchpad-mac.zip**, **Launchpad-linux.zip** and **SHA256SUMS.txt**. Check these exact downloads against the draft checksum file. Check that the filenames and the draft version match the packages you tested.
 4. When ready, click **Publish release** yourself. Check the [public releases page](https://github.com/AbSoriZ/Launchpad/releases) while signed out and test the download links. GitHub also lists source archives separately.
 
 ## 7. Maintain later versions
@@ -77,4 +80,4 @@ Keep regular commit history after the first push. Review incoming issues, use a 
 
 ## GitHub references
 
-[Upload an existing repository](https://docs.github.com/en/migrations/importing-source-code/using-the-command-line-to-import-source-code/adding-locally-hosted-code-to-github) · [Email privacy](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference) · [Manual workflows](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/manually-run-a-workflow) · [Manage releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) · [Private reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configuring-private-vulnerability-reporting-for-a-repository)
+[Upload an existing repository](https://docs.github.com/en/migrations/importing-source-code/using-the-command-line-to-import-source-code/adding-locally-hosted-code-to-github) · [Email privacy](https://docs.github.com/en/account-and-profile/reference/email-addresses-reference) · [Retry failed jobs](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) · [Manage releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository) · [Private reporting](https://docs.github.com/en/code-security/how-tos/report-and-fix-vulnerabilities/configure-vulnerability-reporting/configuring-private-vulnerability-reporting-for-a-repository)

@@ -38,12 +38,12 @@ Run the full guard on the build machine after packaging, with the same installed
 
 The last command checks the ZIP for the current OS. It verifies the digest, extracts into a fresh temporary directory and starts the bundled Node service with a disposable profile. It checks the local sign-in, initial project state and core UI files. On macOS it also validates the bundle metadata and runs the executable launcher in setup diagnostic mode.
 
-The **Desktop release** workflow builds once and checks the same artifacts on macOS, Windows and Linux. A manual run defaults to verification only. A version tag push also runs verification only. Review the workflow artifact and complete a hands-on test for first launch, file dialogs, timeline editing, Save As, MP4 export and reopening a saved project. Automated checks do not cover signing prompts, the native windows or GPU encoding.
+## From version tag to release draft
 
-## Prepare a draft after approval
+1. Verify the commit and package version. A new tag such as `v0.1.1` must match version `0.1.1` in `package.json`. Follow [the tagging steps](docs/publishing.md#4-push-one-new-version-tag).
+2. Pushing that tag automatically starts **Desktop release**. The workflow skips existing releases and drafts. A single build creates the ZIPs and checksums. Windows, macOS and Linux each check their package from that build.
+3. After all three checks pass, the workflow verifies the checksums and tag again and attaches the tested files to a draft. Review the draft and try the downloads before choosing **Publish release**. Publication is manual.
 
-1. Verify the approved commit and the exact version tag. For example, package version `0.1.0` requires tag `v0.1.0`. The workflow must be present on the default branch and the tag.
-2. Only after approval, run **Desktop release** manually on the default branch, enter the existing tag in **release_tag** and select **create_draft**. The GitHub CLI equivalent is `gh workflow run release.yml -f release_tag=v0.1.0 -f create_draft=true`. Substitute the approved tag.
-3. Review the new draft and its three ZIPs and checksums. Publication requires a separate decision in GitHub Releases. No job publishes automatically.
+If a runner or network failure interrupts the workflow, use **Actions → Desktop release → the failed run → Re-run failed jobs**. Successful jobs keep their outputs, so a failed platform check or draft step can reuse the original build while its artifact is available. If a draft already exists, check its assets for completeness before publishing. The workflow leaves it untouched. For a code fix, update the package version and create a fresh tag.
 
-See [GitHub’s manual workflow guide](https://docs.github.com/en/actions/managing-workflow-runs-and-deployments/managing-workflow-runs/manually-running-a-workflow) and [GitHub CLI release options](https://cli.github.com/manual/gh_release_create).
+See [GitHub’s retry guide](https://docs.github.com/en/actions/how-tos/manage-workflow-runs/re-run-workflows-and-jobs) and [GitHub CLI release options](https://cli.github.com/manual/gh_release_create).
