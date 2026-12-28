@@ -1,0 +1,57 @@
+diff --git a/tools/export-fast.cjs b/tools/export-fast.cjs
+--- a/tools/export-fast.cjs
++++ b/tools/export-fast.cjs
+@@ -407,5 +407,5 @@
+   return seg.frames.map((r) => [].concat(...cuts.map((c) => TR.blurBoxes(c.cutF, Math.round((r.n / fps - c.start_s) * 1e9) / 1e9))));   // s into the cut rounded to 1e-9: a slid cut gives the same boxes (a .5 px tie decided the same way)
+ }
+-const blurKey = (seg) => { const bf = blurFrames(seg); return bf.length ? bf.map((l) => l.map((b) => (b.on ? [b.x0, b.y0, b.x1, b.y1, b.B, b.r, b.rf] : 0))) : null; };
++const blurKey = (seg) => { const bf = blurFrames(seg); return bf.length ? bf.map((l) => l.map((b) => (b.on ? ["mask-v2", b.x0, b.y0, b.x1, b.y1, b.B, b.r, b.rf] : null))) : null; };
+ // the ffmpeg chain of the boxes over [cur] (W x H gbrp): per box  split -> pixelize + boxblur (the blurred copy) | mask: a white frame, 4 black walls at the box grown by rf (overlay,
+ // per-frame x / y), boxblur rf  -> maskedmerge. treatments.js blurRegion is this chain in JS (bit-exact on the same pixels). Returns the label of the result.
+@@ -414,7 +414,9 @@
+   for (let k = 0; k < bf[0].length; k++) {
+     const bs = bf.map((l) => l[k]), b0 = bs[0]; if (!bs.some((b) => b.on)) continue;
+-    const off = -4 * Math.max(W, H), col = (f) => bs.map((b) => (b.on ? f(b) : off)), flo = (f) => bs.map((b) => (b.on ? f(b) : null));
+-    const L = intExpr(col((b) => b.x0 - b.rf), flo((b) => b.fx0 - b.rf), 'n'), R = intExpr(col((b) => b.x1 + b.rf), flo((b) => b.fx1 + b.rf), 'n');
+-    const T = intExpr(col((b) => b.y0 - b.rf), flo((b) => b.fy0 - b.rf), 'n'), Bt = intExpr(col((b) => b.y1 + b.rf), flo((b) => b.fy1 + b.rf), 'n'), p = tag + 'b' + k;
++    // At zero the right and bottom overlays cover the white mask with black. Offscreen walls would blur everything.
++    // FFmpeg overlay counts frames from 1. intExpr indexes the mask samples from 0.
++    const off = 0, col = (f) => bs.map((b) => (b.on ? f(b) : off)), flo = (f) => bs.map((b) => (b.on ? f(b) : null));
++    const L = intExpr(col((b) => b.x0 - b.rf), flo((b) => b.fx0 - b.rf), '(n-1)'), R = intExpr(col((b) => b.x1 + b.rf), flo((b) => b.fx1 + b.rf), '(n-1)');
++    const T = intExpr(col((b) => b.y0 - b.rf), flo((b) => b.fy0 - b.rf), '(n-1)'), Bt = intExpr(col((b) => b.y1 + b.rf), flo((b) => b.fy1 + b.rf), '(n-1)'), p = tag + 'b' + k;
+     graph.push('[' + cur + ']split=2[' + p + 'a][' + p + 'b]');
+     graph.push('[' + p + 'b]pixelize=w=' + b0.B + ':h=' + b0.B + ':m=avg,boxblur=luma_radius=' + b0.r + ':luma_power=2:chroma_radius=' + b0.r + ':chroma_power=2[' + p + 'x]');
+diff --git a/tools/blur-chain.test.cjs b/tools/blur-chain.test.cjs
+new file mode 100644
+--- /dev/null
++++ b/tools/blur-chain.test.cjs
+@@ -0,0 +1,29 @@
++const fs=require('fs'), cp=require('child_process'), assert=require('assert')
++for(const root of [require('path').resolve(__dirname,'..')]){
++const src=fs.readFileSync(root+'/tools/export-fast.cjs','utf8')
++const fn=name=>src.match(new RegExp('function '+name+'\\([^]*?\\n}'))[0]
++const run=new Function('W','H','fps','blurFrames','graph','N',fn('intExpr')+'\n'+fn('blurChain')+'\nreturn blurChain(graph,"base",{n:N},"test")')
++const W=320,H=180,fps=30,TR=require(root+'/player/treatments.js')({W,H})
++const frame=Buffer.alloc(W*H*3)
++for(let i=0;i<frame.length;i++)frame[i]=(i*73)%256
++function test(states){
++const graph=['[0:v]null[base]'],bf=states.map(a=>TR.blurBoxes({blur:a.map(([w,h],i)=>({keys:[{t:0,x:i?.7:.1,y:.3,w,h}]}))},0))
++const last=run(W,H,fps,()=>bf,graph,states.length)
++const out=cp.execFileSync('ffmpeg',['-loglevel','error','-f','rawvideo','-pix_fmt','gbrp','-s','320x180','-r','30','-i','-','-filter_complex',graph.join(';'),'-map','['+last+']','-f','rawvideo','-pix_fmt','gbrp','-'],{input:Buffer.concat(states.map(()=>frame)),maxBuffer:5e6})
++assert.equal(out.length,states.length*frame.length)
++bf.forEach((boxes,i)=>{
++const result=out.subarray(i*frame.length,(i+1)*frame.length)
++if(!boxes.some(b=>b.on))assert(result.equals(frame),'off frame '+i)
++for(let j=0;j<2;j++){
++const a=W*80+(j?230:40)
++assert.equal(!result.subarray(a,a+20).equals(frame.subarray(a,a+20)),!!boxes[j]?.on,'frame '+i+' region '+j)
++}
++})
++}
++const a=[.2,.3],z=[0,0]
++test([[z],[a],[z],[a],[[0,.1]],[[.2,0]],[a],[z]])
++test([[a,z],[z,a],[z,z],[a,a],[z,a]])
++test([[z],[z]])
++console.log('PASS',root)
++}
++

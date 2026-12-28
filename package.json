@@ -1,0 +1,27 @@
+{
+  "name": "launchpad",
+  "version": "0.1.0",
+  "description": "Local video editor with a timeline, project archives, script editing and optional AI tools.",
+  "type": "module",
+  "private": true,
+  "license": "MIT",
+  "scripts": {
+    "start": "node server.mjs",
+    "mcp": "node mcp-stdio.mjs",
+    "test": "node test/smoke.mjs",
+    "test:desktop": "node test/desktop-packages.mjs",
+    "package:desktop": "node tools/package-desktop.mjs",
+    "build:live": "node tools/build-live.mjs"
+  },
+  "engines": {
+    "node": ">=22.12.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "lib0": "0.2.121",
+    "puppeteer-core": "25.13.0",
+    "ws": "8.23.2",
+    "y-protocols": "1.0.7",
+    "yjs": "13.6.33"
+  }
+}

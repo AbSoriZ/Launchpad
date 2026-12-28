@@ -1,0 +1,90 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>preview dev page</title>
+<link rel="stylesheet" href="/css/preview.css">
+<style>
+  body { margin: 0; font: 13px system-ui, sans-serif; background: #202124; color: #e8eaed; }
+  #bar { position: sticky; top: 0; z-index: 10; display: flex; flex-wrap: wrap; gap: 10px 16px; align-items: center; padding: 10px 16px; background: #2b2c2f; border-bottom: 1px solid #444; }
+  #bar label { display: inline-flex; gap: 6px; align-items: center; }
+  #bar input[type=text] { width: 380px; }
+  #bar input[type=number] { width: 56px; }
+  main { padding: 16px; }
+  #stage { width: 100%; }
+  h2 { font-size: 14px; margin: 24px 0 8px; color: #bdc1c6; }
+  #strip { display: flex; flex-wrap: wrap; gap: 24px; align-items: flex-start; }
+  #strip > div > div:first-child { color: #9aa0a6; margin-bottom: 6px; }
+  pre { background: #111; padding: 10px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <label>Surface <select id="surface"></select></label>
+  <label>Device <select id="device"></select></label>
+  <label>Theme <select id="theme"><option>dark</option><option>light</option></select></label>
+  <label>Slot <input id="slot" type="number" min="1" value="2"></label>
+  <label>Scale <select id="scale"><option>fit</option><option>0.5</option><option>1</option></select></label>
+  <label>Draft title <input id="title" type="text"></label>
+  <label>Thumb <select id="thumb"></select></label>
+  <label>Duration (s, empty = none) <input id="dur" type="number" min="0"></label>
+  <label><input id="grayscale" type="checkbox"> grayscale</label>
+  <label>blur <input id="blur" type="range" min="0" max="8" step="0.5" value="0"></label>
+  <label>vision <select id="vision"><option>none</option><option>protanopia</option><option>deuteranopia</option><option>tritanopia</option></select></label>
+  <label><input id="highlight" type="checkbox" checked> highlight</label>
+  <label><input id="safeZones" type="checkbox"> safe zones</label>
+</div>
+<main>
+  <div id="stage"></div>
+  <h2>renderCard strip (true size)</h2>
+  <div id="strip"></div>
+  <h2>measureTitle</h2>
+  <pre id="measure"></pre>
+</main>
+<script type="module">
+import { DEVICES, SURFACES, renderPreview, renderCard, measureTitle } from '/js/preview.js';
+const $ = (id) => document.getElementById(id);
+for (const [k, v] of Object.entries(SURFACES)) $('surface').add(new Option(v.label, k));
+for (const [k, v] of Object.entries(DEVICES)) $('device').add(new Option(v.label, k));
+
+const mixed = [], byChannel = new Map();
+const channel = { name: 'Example profile' };
+$('title').value = 'A project preview';
+$('thumb').add(new Option('No image', ''));
+
+function draft() {
+  const d = $('dur').value;
+  return { id: 'draft', title: $('title').value, thumbUrl: $('thumb').value, channelName: channel.name, channelAvatarUrl: channel.avatarUrl,
+    durationSec: d === '' ? null : Number(d), isDraft: true };
+}
+function opts() {
+  return {
+    surface: $('surface').value, device: $('device').value, theme: $('theme').value, slot: Number($('slot').value) || 1,
+    draft: draft(), videos: mixed, channel,
+    effects: { grayscale: $('grayscale').checked, blur: Number($('blur').value), vision: $('vision').value, highlight: $('highlight').checked, safeZones: $('safeZones').checked },
+    scale: $('scale').value === 'fit' ? 'fit' : Number($('scale').value),
+  };
+}
+const handle = renderPreview($('stage'), opts());
+window.__preview = handle;
+window.__previewOpts = opts;
+function strip() {
+  const o = opts();
+  $('strip').replaceChildren();
+  for (const variant of ['home-desktop', 'home-phone', 'suggested', 'tv', 'search-desktop']) {
+    const box = document.createElement('div');
+    box.innerHTML = `<div>${variant}</div>`;
+    $('strip').appendChild(box);
+    renderCard(box, { variant, theme: o.theme, video: o.draft, effects: o.effects });
+  }
+  const long = o.draft.title + ' — and the reason nobody talks about it is far stranger than you think';
+  $('measure').textContent = ['home-desktop', 'home-phone', 'suggested', 'search-desktop', 'tv']
+    .map((variant) => variant + ': ' + JSON.stringify(measureTitle({ variant, title: long }))).join('\n') + '\n\nshort: ' + JSON.stringify(measureTitle({ variant: 'home-desktop', title: 'Short title' }));
+}
+strip();
+for (const el of document.querySelectorAll('#bar input, #bar select')) {
+  el.addEventListener('input', () => { handle.update(opts()); strip(); });
+}
+</script>
+</body>
+</html>

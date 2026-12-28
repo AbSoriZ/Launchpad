@@ -1,0 +1,48 @@
+/* The editor's link to the AI (public/js/editor-ai.js): the chip on the bar, the Ask AI buttons, the line on each note.
+   Built from the Ask AI styles of app.css (.chip-btn.ai, .ask-pop, .waiting, .pulse); the same states and words as the steps' Ask AI. */
+.edai-chip { white-space: nowrap; flex: none; max-width: 320px; gap: 6px; }
+.edai-chip .ellipsis { max-width: 260px; }
+.edai-chip.working { border-color: var(--ai); color: var(--text); }
+.edai-chip.done .icon { color: var(--ok); }
+.edai-chip.waiting { border-style: dashed; }
+.edai-chip.nobody { border-color: #f2b84b88; border-style: dashed; color: var(--warn); }
+.edai-ask { gap: 5px; }
+.edai-note { margin-top: 6px; display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.edai-note:empty { display: none; }
+.edai-pill { display: inline-flex; align-items: center; gap: 5px; min-width: 0; max-width: 100%; padding: 2px 9px; border: 1px solid var(--line-2); border-radius: 999px; background: var(--panel-2); font-size: 12px; font-weight: 550; }
+.edai-pill.working { border-color: var(--ai); }
+.edai-pill.waiting { border-style: dashed; border-color: var(--ai); }
+.edai-pill.nobody { border-color: #f2b84b88; border-style: dashed; color: var(--warn); }
+.edai-pill.done { color: var(--muted); font-weight: 450; }
+.edai-pill.done .icon { color: var(--ok); }
+.edai-cancel { margin-left: auto; font-size: 12px; }
+.edai-again { display: inline-flex; gap: 3px; align-items: center; font-size: 12.5px; }
+.edai-pop { gap: 8px; }
+.edai-pop p { font-size: 12.5px; line-height: 1.45; margin: 0; }
+.edai-list { display: flex; flex-direction: column; gap: 6px; }
+.edai-row { display: flex; gap: 8px; align-items: center; font-size: 12.5px; }
+/* "Answer all" in the Notes header and the conversation on a note */
+.edai-all { display: inline-flex; flex: none; }
+.edai-all { min-width: 0; }
+.edai-allbtn, .btn.small.edai-allbtn, .chip-btn.edai-allbtn { gap: 3px; white-space: nowrap; padding: 2px 7px; min-height: 0; height: 24px; font-size: 12px; }
+.edai-allbtn .icon { width: 12px; height: 12px; }
+.edai-allbtn.working { border-color: var(--ai); color: var(--text); }
+.edai-allbtn.waiting { border-style: dashed; border-color: var(--ai); }
+.edai-allbtn.nobody { border-color: #f2b84b88; border-style: dashed; color: var(--warn); }
+.edai-thread { margin-top: 6px; display: flex; flex-direction: column; gap: 5px; }
+.edai-msg { align-self: flex-start; max-width: 92%; padding: 5px 9px; border: 1px solid var(--line-2); border-radius: 10px 10px 10px 3px; background: var(--panel-2); }
+.edai-msg.me { align-self: flex-end; border-radius: 10px 10px 3px 10px; background: color-mix(in srgb, var(--ai) 14%, var(--panel-2)); }
+.edai-msg-h { display: flex; align-items: center; gap: 6px; font-size: 11px; color: var(--muted); }
+.edai-msg-h b { color: var(--text); font-weight: 600; }
+.edai-msg-h .icon { color: var(--ok); }
+.edai-msg p { margin: 2px 0 0; font-size: 12.5px; line-height: 1.4; white-space: pre-wrap; overflow-wrap: anywhere; }
+.edai-more { align-self: center; font-size: 12px; }
+.edai-replyrow { display: flex; gap: 6px; align-items: center; }
+.edai-reply { flex: 1; min-width: 0; height: 28px; padding: 3px 9px; font-size: 12.5px; }
+.edai-send { font-size: 12px; }
+.edai-tell { flex-basis: 100%; font-size: 12px; line-height: 1.4; }
+.edai-pop .edai-tell { display: block; }
+
+.edai-sys { display: flex; gap: 8px; align-self: stretch; font-size: 11px; color: var(--muted); padding: 0 2px; }
+.edai-pill.short { border-color: #e8892b; color: #e8892b; font-weight: 550; }
+.edai-short { display: flex; flex-direction: column; gap: 3px; min-width: 0; } .edai-short-why { margin: 0; font-size: 12px; color: var(--text); }

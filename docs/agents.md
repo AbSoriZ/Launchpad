@@ -1,0 +1,42 @@
+# Working with agents
+
+[Manual](../MANUAL.md) · [Security and privacy](../SECURITY.md)
+
+An agent can read a script and a timeline, propose cuts and make changes within its permissions. Ask it to wait for approval before editing. For an enforced review-only session, choose **Read only**. Try a short copy of a project first. Use **Save As** to keep the original intact.
+
+## Choose a way to work
+
+| Method | Good for | Setup |
+| --- | --- | --- |
+| Copy and paste | One-off suggestions without giving a client control | Open **Ask AI** and choose **Use any chat AI (copy and paste)**. Review the prompt before sharing it. |
+| Built-in assistant | Answering requests from inside the editor | Open **Settings → AI**, choose an available provider and check its sign-in status. The provider may require separate software or a plan. |
+| Local MCP client | Working directly with an agent in a client such as Codex or Claude Code | Use the steps below. The client starts a local Node process. |
+
+The editor works without AI. A provider may receive prompts, script text, media details and notes. With an active responder, saving a timeline note can queue a request automatically. Keep personal information out of notes. For a private review, turn off built-in AI and disable local MCP access before writing notes.
+
+## Connect a client
+
+1. Open **Settings → AI → Manage connections**. Local clients share one permission setting. By default **Full access** covers **all projects**, exports and application restarts. For a first review, select **Read only**, pick a single test project and choose **Apply**.
+2. Under **Connect it once**, copy the entry that Launchpad generates for the installed location. Use the terminal command for Claude Code, the TOML entry for Codex or the JSON example for other compatible clients. Merge the entry into your existing configuration. Keep the other servers you already have.
+3. For manual setup, select local **stdio**, set the command to `node` and pass the absolute path of `mcp-stdio.mjs` as one argument. Use the generated path even if the folder name contains spaces. There is no server URL to enter.
+4. Start a new client session. Ask it to read the test project. Check **Manage connections** for the client and recent activity. If you change permissions, reconnect so the client refreshes its tools.
+
+## Try a review before an edit
+
+In the client, start with a precise question about the project you granted access to.
+
+> Read the script and the first 30 seconds of the timeline. List the clip boundaries and any open notes. Suggest one place to shorten the introduction. Explain which information would be lost. Make no changes.
+
+Check the timecodes against playback. If the agent only has access to metadata, ask it to distinguish that from observations about the video or sound.
+
+To try a direct edit, switch to **Editor** for the test project, apply the change and reconnect. Replace the example timecodes with ones from your timeline.
+
+> Add one review note from 00:04 to 00:07 saying “Check whether the title stays readable.” Keep the clips and script unchanged. Report the note and its start and end times.
+
+Select the note to verify the result. Try Undo and Redo. For a larger edit, request a plan, approve one change at a time and play through the cut with sound before moving on.
+
+## Use the request queue
+
+For an external agent to answer **Ask AI** requests, it needs **Editor** with **All projects** or **Full access**. Only grant that scope to a trusted client. Copy the responder prompt from Launchpad, paste it into the connected agent and leave that session running. Built-in jobs receive temporary tools for the assigned timeline. Your provider software has its own OS permissions.
+
+If a request stays pending, check that the agent is connected, the responder is active and the permission scope covers the queue. If you moved the application during an update, copy its new script path. To stop using an external agent, choose **Disabled**, apply the setting, and close the client session. Review pending jobs separately.

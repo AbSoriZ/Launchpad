@@ -1,0 +1,240 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>Canvas player</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
+  body { font: 12px/1.2 ui-monospace, Consolas, monospace; color: #cfd3dc; user-select: none; }
+  #stage { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; background: #000; }
+  canvas { display: block; background: #000; }
+  #ui { position: fixed; left: 0; right: 0; bottom: 0; padding: 10px 16px 12px; display: flex; gap: 12px; align-items: center;
+        background: linear-gradient(to top, rgba(0,0,0,.75), rgba(0,0,0,0)); transition: opacity .35s; }
+  #ui.hide { opacity: 0; pointer-events: none; }
+  #pp { width: 34px; height: 34px; border-radius: 50%; border: 1px solid #556; background: rgba(20,22,30,.7); color: #dde; cursor: pointer; display: grid; place-items: center; padding: 0; }
+  #pp svg { width: 14px; height: 14px; fill: currentColor; }
+  #scrub { flex: 1; accent-color: #ffb062; }
+  #sceneJump, #exactFrame { background: #141822; color: #dde; border: 1px solid #556; padding: 5px; }
+  #sceneJump { max-width: 150px; } #exactFrame { width: 84px; }
+  #rd { min-width: 150px; text-align: right; font-variant-numeric: tabular-nums; }
+  #dev { position: fixed; top: 10px; left: 12px; padding: 6px 9px; background: rgba(0,0,0,.6); border: 1px solid #333; display: none; white-space: pre; font-variant-numeric: tabular-nums; }
+  #performanceControl { display: flex; align-items: center; gap: 4px; cursor: pointer; white-space: nowrap; }
+  #performanceToggle { width: 13px; height: 13px; margin: 0; accent-color: #ffb062; cursor: pointer; }
+  #performance { position: fixed; top: 10px; left: 12px; padding: 9px 12px; background: rgba(0,0,0,.8); border: 1px solid #556; white-space: pre; font-variant-numeric: tabular-nums; pointer-events: none; }
+  #dev:has(+ #performance:not([hidden])) { top: 170px; }
+  #load { position: fixed; inset: 0; display: grid; place-items: center; }
+  #load div { width: 28px; height: 28px; border-radius: 50%; border: 3px solid #333; border-top-color: #ffb062; animation: sp 0.9s linear infinite; }
+  @keyframes sp { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div id="stage"><canvas id="cv" width="2520" height="1080"></canvas></div>
+<div id="ui">
+  <button id="pp" aria-label="play"><svg viewBox="0 0 10 10" id="ico"><path d="M2 1 L9 5 L2 9 Z"/></svg></button>
+  <select id="sceneJump" aria-label="Jump to scene"></select>
+  <input id="scrub" type="range" min="0" max="40.8" step="0.0333333" value="0" list="sceneMarkers">
+  <datalist id="sceneMarkers"></datalist>
+  <input id="exactFrame" type="number" min="0" step="1" value="0" aria-label="Exact frame">
+  <label id="performanceControl" title="Toggle live performance metrics (P)"><input id="performanceToggle" type="checkbox" aria-label="Performance metrics">Perf</label>
+  <div id="rd">0000 · 0:00</div>
+</div>
+<div id="dev"></div>
+<output id="performance" aria-label="Live performance metrics" hidden></output>
+<div id="load"><div></div></div>
+<audio id="vo" preload="auto"></audio>
+<script src="player.config.js"></script>
+<script>document.title = ((window.CANVAS_PLAYER || {}).title || 'Canvas') + ' - player';</script>
+<script src="player/engine.js"></script>
+<script src="player/kit-lite.js"></script>
+<script src="player/api.js"></script>
+<script src="player/aspect-toggle.js"></script>
+<!-- explainer kit (vector motion graphics; painters explainer/SNN.js load on demand) and the 2D kit (flat cuts, cast, props); both read player.config.js -->
+<script src="player/explainer.js"></script>
+<script src="player/kit2d.js"></script>
+<script src="player/flat.js"></script>
+<script src="player/export-frames.js"></script>
+<script src="player/treatments.js"></script>
+<script src="player/footage.js"></script>
+<!-- the video engine (player.config.js engine: 'video' or ?engine=video): footage as visible <video> layers, graphics on a transparent canvas above; off by default (api.js) -->
+<script src="player/stage.js"></script>
+<!-- the live mix: with audio-timeline.json beside this page, its clips are mixed live (Web Audio) and drive the clock; without it, the master below plays as before -->
+<script src="player/livemix.js"></script>
+<!-- the timeline loads sets2d/*.js, scenes2d/*.js and flat/*.js by itself (server manifest), then registers a placeholder scene for every plan scene without one -->
+<script src="player/timeline.js"></script>
+<script src="player/player-metrics.js"></script>
+<script src="player/sheet-view.js"></script>
+<script src="player/fullscreen.js"></script>
+<script>
+// sound: player.config.js audio 'mix' (default: the clip list when there is one) or 'master' (the narration master, as before); ?mix=1 / ?mix=0 override it
+const AUDIO_MODE = (function () { const q = new URLSearchParams(location.search).get('mix'); return q === '1' ? 'mix' : q === '0' ? 'master' : ((window.CANVAS_PLAYER || {}).audio || 'mix'); })();
+Promise.all([window.RFX_BOOT, window.RFX_LIVEMIX && AUDIO_MODE === 'mix' ? window.RFX_LIVEMIX.open('audio-timeline.json') : null]).then(function (booted) {
+  'use strict';
+  if (window.RFX_SHEET_VIEW && window.RFX_SHEET_VIEW.wanted()) { window.RFX_SHEET_VIEW.show(window.SCENE); return; }
+  // The live mix (audio-timeline.json, player/livemix.js) drives the picture clock; without it, the narration master (player.config.js: narration) does.
+  const MIX = booted[1] || null;
+  let mixSince = 0;
+  const SC = window.SCENE, FPS = SC.fps, DUR = SC.duration, SEGS = SC.audioSegs;
+  const cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  const audio = document.getElementById('vo'), scrub = document.getElementById('scrub'), rd = document.getElementById('rd');
+  const sceneJump = document.getElementById('sceneJump'), exactFrame = document.getElementById('exactFrame'), sceneMarkers = document.getElementById('sceneMarkers');
+  const lastFrame = Math.ceil(DUR * FPS - 1e-6) - 1;
+  const pictureSegments = (SC.segments || [{ id: SC.mode, scene: SC.mode, t0: 0, t1: DUR }]).map(s => ({ ...s, startFrame: Math.ceil(s.t0 * FPS - 1e-6), endFrame: Math.ceil(s.t1 * FPS - 1e-6) }));
+  exactFrame.max = lastFrame;
+  for (const segment of pictureSegments) {
+    const option = document.createElement('option'); option.value = segment.startFrame; option.textContent = segment.id.toUpperCase(); sceneJump.append(option);
+    const marker = document.createElement('option'); marker.value = segment.t0; marker.label = segment.id.toUpperCase(); sceneMarkers.append(marker);
+  }
+  const dev = document.getElementById('dev'), ui = document.getElementById('ui'), pp = document.getElementById('pp'), ico = document.getElementById('ico');
+  const q = new URLSearchParams(location.search);
+  const performanceToggle = document.getElementById('performanceToggle');
+  const metrics = window.RFX_PLAYER_METRICS({button: performanceToggle, panel: document.getElementById('performance'), fps: FPS, engine: window.RFX, geometry: window.RFX_GEOMETRY_PARTS});
+  function toggleMetrics() { metrics.setEnabled(!metrics.enabled); dirty = true; }
+  performanceToggle.onchange = () => { metrics.setEnabled(performanceToggle.checked); dirty = true; };
+  const AUDIO_2D = (window.CANVAS_PLAYER || {}).narration || '';
+  const networkAudio = /^https?:/.test(location.protocol), masterURL = new URL(AUDIO_2D, location.href);
+  if (networkAudio) masterURL.searchParams.set('refresh', Date.now());
+  audio.dataset.masterSource = new URL(AUDIO_2D, location.href).href;
+  const EXPORT = q.get('export') === '1'; // toolsexport.cjs: picture only (the master is muxed by ffmpeg), footage frames come from window.CP_FRAMES
+  if (!EXPORT && !MIX) audio.src = masterURL.href; scrub.max = DUR;
+  // scripts\serve.cjs answers byte ranges, so the audio element streams and seeks the master directly. A server without ranges answers the 1-byte probe with the whole file:
+  // then the master is buffered as a blob (reliable seeking).
+  if (networkAudio && !EXPORT && !MIX) fetch(masterURL.href, { cache: 'no-store', headers: { Range: 'bytes=0-0' } }).then((r) => { if (!r.ok) throw new Error('Master audio HTTP ' + r.status); return r.status === 206 ? null : r.blob(); }).then((b) => { if (!b) return; audio.src = URL.createObjectURL(b); if (playing) syncAudio(performance.now()); }).catch((e) => console.error('Master audio: ' + e.message));
+  audio.addEventListener('error', () => console.error('Master audio cannot be played: ' + audio.dataset.masterSource));
+  if (q.get('depth') === '1') SC.setDepth(true); else if (q.get('depth') === '0') SC.setDepth(false);
+  let t = Math.max(0, Math.min(DUR, parseFloat(q.get('t') || '0') || 0));
+  let playing = false, dirty = true, showDev = q.get('dev') === '1';
+  let clockMode = 'wall', wallT0 = 0, wallNow0 = 0, lastAT = -1, lastATnow = 0, smoothNow = 0, ms = 0, seg = null, lastWarm = 0;
+  const frameAt = time => Math.max(0, Math.min(lastFrame, Math.floor(time * FPS + 1e-6)));
+  let renderedFrame = null, renderedTime = null;
+  const resumeKey = 'canvas-player:frame:' + (location.pathname || new URL(location.href).pathname) + ':' + (q.get('scene') || 'full');
+  try {
+    const navigation = performance.getEntriesByType?.('navigation')?.[0];
+    if (navigation?.type === 'reload' || (!navigation && performance.navigation?.type === 1)) {
+      const saved = sessionStorage.getItem(resumeKey), frame = saved !== null && /^\d+$/.test(saved) ? Number(saved) : NaN;
+      if (Number.isInteger(frame) && frame >= 0 && frame <= lastFrame) t = frame / FPS;
+    }
+  } catch (_) {}
+  function rememberFrame() {
+    try { sessionStorage.setItem(resumeKey, String(renderedFrame ?? frameAt(t))); } catch (_) {}
+  }
+  window.addEventListener('beforeunload', rememberFrame);
+  window.addEventListener('pagehide', rememberFrame);
+  window.CP.redraw = () => { dirty = true; };
+  window.PLAYER = { get t() { return t; }, get frame() { return renderedFrame; }, get renderTime() { return renderedTime; }, get engine() { return window.CP.engine; }, seek, play, pause, mix: MIX };
+  window.CP.mix = MIX;
+
+  function fit() {
+    const W = window.innerWidth, H = window.innerHeight, s = Math.min(W / window.RFX.W, H / window.RFX.H);
+    if (window.CP.stage) { window.CP.stage.fit(s); return; } // the video engine scales its whole stage (player/stage.js)
+    cv.style.width = Math.floor(window.RFX.W * s) + 'px'; cv.style.height = Math.floor(window.RFX.H * s) + 'px';
+  }
+  window.addEventListener('resize', fit); fit();
+
+  const segAt = (tt) => { for (const s of SEGS) if (tt >= s.t0 && tt < s.t1 - 0.05) return s; return null; };
+  function setIcon() { ico.innerHTML = playing ? '<path d="M2 1h2.2v8H2zM5.8 1H8v8H5.8z"/>' : '<path d="M2 1 L9 5 L2 9 Z"/>'; }
+  function startWall(now) { clockMode = 'wall'; wallT0 = t; wallNow0 = now; }
+  function syncAudio(now) { // voiced picture time -> audio clock; silence -> wall clock
+    if (MIX) { MIX.start(t); clockMode = 'mix'; mixSince = now; return; } // the live mix sounds everywhere: its clock drives the picture
+    const s = segAt(t);
+    if (!s) { audio.pause(); seg = null; startWall(now); return; }
+    try { audio.currentTime = s.a0 + (t - s.t0); } catch (e) {}
+    seg = s; clockMode = 'audio'; lastAT = -1; smoothNow = 0;
+    const pr = audio.play();
+    if (pr && pr.catch) pr.catch(() => { seg = null; startWall(performance.now()); });
+  }
+  function play() {
+    if (t >= DUR - 1 / FPS) t = 0;
+    playing = true; setIcon(); metrics.reset(); window.CP.setPlaying(true);
+    const now = performance.now();
+    startWall(now); syncAudio(now);
+  }
+  function pause() { metrics.reset(); playing = false; window.CP.setPlaying(false); audio.pause(); if (MIX) MIX.stop(); seg = null; setIcon(); dirty = true; }
+  function seek(nt) {
+    metrics.reset();
+    t = Math.max(0, Math.min(DUR, nt)); dirty = true;
+    if (playing) syncAudio(performance.now()); else if (MIX) MIX.prefetch(t);
+  }
+  function step(n) { pause(); seek((frameAt(t) + n) / FPS); }
+
+  pp.onclick = () => (playing ? pause() : play());
+  scrub.addEventListener('input', () => seek(parseFloat(scrub.value)));
+  sceneJump.addEventListener('change', () => { pause(); seek(Number(sceneJump.value) / FPS); });
+  const seekExactFrame = () => { const frame = Math.max(0, Math.min(lastFrame, Math.trunc(Number(exactFrame.value) || 0))); exactFrame.value = frame; pause(); seek(frame / FPS); };
+  exactFrame.addEventListener('change', seekExactFrame);
+  exactFrame.addEventListener('keydown', e => { if (e.code === 'Enter') { e.preventDefault(); seekExactFrame(); } });
+  window.addEventListener('keydown', (e) => {
+    if (e.target === exactFrame || e.target === sceneJump || e.target.isContentEditable) return;
+    if (e.code === 'KeyP') { e.preventDefault(); toggleMetrics(); return; }
+    if (e.target === performanceToggle && (e.code === 'Space' || e.code === 'Enter')) return;
+    if (e.code === 'Space') { e.preventDefault(); playing ? pause() : play(); }
+    else if (e.code === 'ArrowRight') { e.preventDefault(); step(e.shiftKey ? 10 : 1); }
+    else if (e.code === 'ArrowLeft') { e.preventDefault(); step(e.shiftKey ? -10 : -1); }
+    else if (e.code === 'Home') { pause(); seek(0); }
+    else if (e.code === 'End') { pause(); seek(DUR - 1 / FPS); }
+    else if (e.code === 'KeyH') { showDev = !showDev; dirty = true; }
+    else if (e.code === 'KeyD') { SC.setDepth(!SC.depth); dirty = true; }
+  });
+  let idle = 0;
+  const wake = () => { ui.classList.remove('hide'); clearTimeout(idle); idle = setTimeout(() => { if (playing) ui.classList.add('hide'); }, 1800); };
+  window.addEventListener('mousemove', wake); wake();
+
+  function tick(now) {
+    if (playing) {
+      if (clockMode === 'mix') { // the AudioContext's output clock; a context that does not run (no gesture yet) falls back to the wall clock, silent
+        const m = MIX.now();
+        if (m !== null) t = m; else if (now - mixSince > 400) { console.warn('[livemix] audio is not running: the picture plays on the wall clock'); MIX.stop(); startWall(now); }
+      }
+      if (clockMode === 'audio' && seg) {
+        const aEnd = seg.a0 + (seg.t1 - seg.t0);
+        if (audio.ended || audio.currentTime >= aEnd - 0.01) { t = Math.max(t, seg.t1 - 0.01); audio.pause(); seg = null; startWall(now); }
+        else if (!audio.paused) {
+          const at = audio.currentTime;
+          if (at !== lastAT) { lastAT = at; lastATnow = now; }
+          const aT = seg.t0 + (at - seg.a0) + Math.min(1 / FPS, (now - lastATnow) / 1000); // the audio (master) clock: it steps unevenly (about 18 ms, then 7 ms, per 16.7 ms vsync)
+          if (!(smoothNow > 0) || Math.abs(aT - t) > 0.1) t = aT; // start, seek or stall: snap to the audio
+          else { const tp = t + (now - smoothNow) / 1000; t = Math.max(t, Math.min(aT + 0.015, tp + (aT - tp) * 0.03)); } // even vsync steps, gently pulled to the audio: each 30 fps frame stays 2 vsyncs (was 1 or 3 for 20% of frames, 2026-12-14)
+          smoothNow = now;
+        }
+      }
+      if (clockMode === 'wall') { t = wallT0 + (now - wallNow0) / 1000; if (MIX ? MIX.ctx.state === 'running' : segAt(t)) syncAudio(now); }
+      if (t >= DUR) { t = DUR - 1 / FPS; pause(); }
+      if (frameAt(t) !== renderedFrame) dirty = true; // 30 fps content: draw only when the frame changes (was every vsync)
+      if (now - lastWarm > 1000) { lastWarm = now; if (SC.warm) SC.warm(t); }
+    }
+    if (dirty) {
+      const f = frameAt(t), renderTime = f / FPS;
+      renderedFrame = f; renderedTime = renderTime;
+      const t0 = performance.now();
+      if (metrics.enabled) metrics.beginFrame();
+      SC.renderFrame(ctx, renderTime);
+      if (metrics.enabled) { const clocks = SC.clocks(renderTime), shot = SC.shotAt(renderTime); metrics.endFrame({scene: clocks.scene, shot: shot.plan || shot.id, playing}); }
+      ms = ms * 0.9 + (performance.now() - t0) * 0.1;
+      dirty = false;
+      const time = Math.floor(renderTime / 60) + ':' + String(Math.floor(renderTime % 60)).padStart(2, '0');
+      rd.textContent = String(f).padStart(4, '0') + ' · ' + time + (SC.depth ? ' · D' : '');
+      if (document.activeElement !== scrub) scrub.value = renderTime;
+      if (document.activeElement !== exactFrame) exactFrame.value = f;
+      if (document.activeElement !== sceneJump) { const segment = pictureSegments.find(s => f >= s.startFrame && f < s.endFrame); if (segment) sceneJump.value = segment.startFrame; }
+      if (showDev) { // both clocks: scene-local (planning pages) and global (NARRATION.html)
+        const s = SC.shotAt(renderTime), k = SC.clocks(renderTime), o = k.local - renderTime;
+        dev.style.display = 'block';
+        dev.textContent = k.scene + '  shot ' + (s.plan ? s.plan + (s.cut ? ' #' + s.cut : '') : String(s.id).padStart(2, '0')) + '  ' + s.setup + '  (' + (s.t0 + o).toFixed(2) + ' - ' + (s.t1 + o).toFixed(2) + ')' +
+          '\nscene  ' + k.local.toFixed(3) + ' s\nglobal ' + (k.global == null ? '-' : k.global.toFixed(3) + ' s') + '\nframe ' + f + '\n' + ms.toFixed(1) + ' ms';
+      }
+      else dev.style.display = 'none';
+    }
+    requestAnimationFrame(tick);
+  }
+  setTimeout(() => {
+    SC.prepare(frameAt(t) / FPS);
+    if (MIX) MIX.prefetch(t);
+    document.getElementById('load').remove();
+    window.READY = true;
+    requestAnimationFrame(tick);
+  }, 20);
+}).catch(function (e) { console.error('boot failed: ' + (e && e.message || e)); });
+</script>
+</body>
+</html>
