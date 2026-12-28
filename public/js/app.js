@@ -447,7 +447,22 @@ export function settingsDialog(initial) {
   const st = S.app.settings;
   const minutes=h('input',{type:'number',min:1,max:60,step:1,required:true,value:st.snapshotMinutes});
   const copies=h('input',{type:'number',min:1,max:50,step:1,required:true,value:st.snapshotCount});
-  const roots = h('textarea', { rows: 2, value: st.workspaceRoots.join('\n'), spellcheck: false });
+  // Workspace folders: a list with the system's folder window (Windows, Mac); a typed path stays possible everywhere.
+  let rootList = [...st.workspaceRoots];
+  const rootRows = h('div.folder-list'), typed = h('input', { type: 'text', placeholder: 'Or type a full folder path', spellcheck: false, 'aria-label': 'Folder path' });
+  const addRoot = (folder) => { const f = String(folder || '').trim(); if (f && !rootList.includes(f)) { rootList.push(f); drawRoots(); } };
+  const drawRoots = () => mount(rootRows, rootList.length ? rootList.map((folder) => h('div.row',
+    h('code.grow', { style: { userSelect: 'text', overflowWrap: 'anywhere' } }, folder),
+    btn('Remove', () => { rootList = rootList.filter((r) => r !== folder); drawRoots(); }, { kind: 'ghost small', title: 'Stop using this folder. Nothing in it is deleted.' }))) : h('p.muted', 'No workspace folders yet.'));
+  const pickRoot = btn('Add Folder…', async () => {
+    pickRoot.disabled = true;
+    try { const r = await attempt(() => api.post('/api/choose-folder', { from: rootList.at(-1) || '', title: 'Choose a workspace folder' })); if (r?.folder) addRoot(r.folder); }
+    finally { pickRoot.disabled = false; }
+  }, { ic: 'folder', kind: 'small' });
+  const addTyped = () => { addRoot(typed.value); typed.value = ''; };
+  typed.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); addTyped(); } });
+  drawRoots();
+  const roots = h('div', rootRows, h('div.row', S.app.folderPicker && pickRoot, typed, btn('Add', addTyped, { kind: 'ghost small' })));
   const appearanceSwitch = () => segmented([['dark','Dark'],['light','Light']],S.prefs.theme,v=>{
     setTheme(v); renderAll();
     d.body.querySelector('.theme-choice').replaceChildren(appearanceSwitch());
@@ -464,7 +479,7 @@ export function settingsDialog(initial) {
         const save = async (value) => { const r = await attempt(() => api.post('/api/ai/model', { client, model: value }), value ? `${client} will use ${value}` : `${client} will be asked again`); if (r) { S.app = r; d.close(); settingsDialog('AI'); } };
         return h('div.row', h('b.grow', client), input, btn('Save', () => input.value.trim() && save(input.value.trim()), { kind: 'small' }), btn('Forget', () => save(''), { kind: 'ghost small' }));
       })) : h('p.muted', 'No other client has answered yet.')),
-    h('section.settings-block', h('h3', 'Workspace folders'), h('p.muted', 'Add only trusted folders, one per line. Projects and nearby tools can run code on this computer. Use Import from Folder to open linked projects.'), roots),
+    h('section.settings-block', h('h3', 'Workspace folders'), h('p.muted', 'Add only trusted folders. Projects and nearby tools can run code on this computer. Use Import from Folder to open linked projects.'), roots),
     h('section.settings-block', h('h3', 'Project library'), h('p.muted', 'Projects, settings and recovery drafts are stored here.'), h('p.muted', h('code', {style:{userSelect:'text',overflowWrap:'anywhere'}}, S.app.paths.data)),
       h('p.muted', 'Project files stay on this computer. Connected AI tools may send data to their providers.')),
     h('section.settings-block',h('h3','Timeline recovery'),
@@ -474,7 +489,8 @@ export function settingsDialog(initial) {
       btn('Restore defaults',()=>{minutes.value=st.recoveryDefaults.snapshotMinutes; copies.value=st.recoveryDefaults.snapshotCount;},{kind:'small'})),
     h('div.dialog-actions', h('span.spacer'), btn('Save settings', async () => {
       if(!minutes.checkValidity() || !copies.checkValidity()){tabs.querySelectorAll('button')[1].click(); minutes.reportValidity() && copies.reportValidity(); return;}
-      const workspaceRoots = roots.value.split('\n').map(r => r.trim()).filter(Boolean);
+      if (typed.value.trim()) addTyped();   // a path typed but not yet added
+      const workspaceRoots = [...rootList];
       const added = workspaceRoots.filter(r => !st.workspaceRoots.includes(r));
       if (added.length && !await confirmDialog('Only trust folders and tools you control. Launchpad can read and change files in these projects and run their scripts on your computer. ' + added.join(', '), {
         title: 'Trust these workspaces?', ok: 'Trust and save',

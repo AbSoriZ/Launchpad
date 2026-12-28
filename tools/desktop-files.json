@@ -34,6 +34,7 @@
   "lib/engines.mjs",
   "lib/estimate.mjs",
   "lib/export.mjs",
+  "lib/folder-picker.mjs",
   "lib/history.mjs",
   "lib/live.mjs",
   "lib/mcp.mjs",

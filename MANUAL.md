@@ -31,7 +31,7 @@ Use the tabs across the top in any order. In a narrow window, click the current 
 | Details | Prepare the description and tags. |
 | Publish | Export the video and copy the details for your destination. Uploading is a separate step. |
 
-**To open an existing workspace**, go to **Launchpad → Settings… → Workspace**. Enter a folder you control under **Workspace folders**, one path per line. Choose **Save settings**, review the paths and select **Trust and save**. Projects and nearby tools can run code on your computer. Choose **File → Import Workspace Project…** and select the project. Keep its original folder accessible.
+**To open an existing workspace**, go to **Launchpad → Settings… → Workspace**. Under **Workspace folders**, choose **Add Folder…** and select a folder you control. On Linux, type its full path and choose **Add**. Choose **Save settings**, review the paths and select **Trust and save**. Projects and nearby tools can run code on your computer. Choose **File → Import Workspace Project…** and select the project. Keep its original folder accessible.
 
 ## Edit the timeline
 

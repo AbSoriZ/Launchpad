@@ -24,6 +24,7 @@ import * as exporter from './lib/export.mjs';
 import * as editAsk from './lib/edit-ask.mjs';
 import { createRestarter } from './lib/restart.mjs';
 import { openCommand } from './lib/engines.mjs';
+import { canChooseFolder, chooseFolder } from './lib/folder-picker.mjs';
 import { spawnUnder } from './lib/spawn-under.mjs';
 import { onlyAsApp } from './lib/open-app.mjs';
 import { restoreWindows } from './lib/winrestore.mjs';
@@ -110,6 +111,7 @@ function appState() {
     // agents: the AI agents reachable through MCP right now (empty = nobody can answer an "Ask AI" request)
     mcp: { ai: ai.status(), stdio: path.join(ROOT, 'mcp-stdio.mjs'), tools: toolNames(), activity: store.readJson(path.join(store.DATA, 'mcp-activity.json')), agents: presence.connectedAgents(), editRequestsOutside },
     paths: { root: ROOT, data: store.DATA },
+    folderPicker: canChooseFolder(),   // the system's folder window can be opened here (Windows, Mac)
   };
 }
 
@@ -322,6 +324,13 @@ route('GET', '/api/local-image', (ctx) => {
 });
 route('POST', '/api/local-image/small', async (ctx) => json(ctx.res, act.saveSmallImage(ctx.q.get('path') || '', await readBody(ctx.req, 1024 * 1024))));
 route('GET', '/api/local-text', (ctx) => json(ctx.res, { text: ws.readLocalText(ctx.q.get('path') || '') }));
+
+// The system's folder window, for the desktop app only: it opens on this computer's screen.
+route('POST', '/api/choose-folder', async (ctx) => {
+  if (!browserSession(ctx.req)) throw httpError(403, 'Choose folders in the desktop app.');
+  const b = await ctx.body();
+  json(ctx.res, await chooseFolder(typeof b.from === 'string' ? b.from : '', typeof b.title === 'string' ? b.title : undefined));
+});
 
 // settings
 route('POST', '/api/settings', async (ctx) => {

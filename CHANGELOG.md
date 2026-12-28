@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The Mac app opens in its own window and exports MP4 with WebKit, which is part of macOS. It no longer needs Chrome, and Macs with Apple chips no longer ask for Rosetta. An installed Chrome, Edge, Brave or Chromium is still used for exports.
+- Settings → Workspace lists its folders and adds one with the system's folder window on Windows and Mac. A path can still be typed.
 - Export mixes timeline audio with FFmpeg 8 and newer.
 - Exported video streams state BT.709 limited range, matching the file's tags.
 
