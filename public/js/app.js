@@ -137,10 +137,36 @@ async function duplicateProject(x) {
   if (copy) { await refreshApp(); go('video', copy.id); }
 }
 async function deleteProject(x) {
-  if (!(await confirmDialog(`"${x.name}" is moved to the app's trash folder, not erased.`, { title: 'Delete this video?', ok: 'Delete', danger: true }))) return;
+  if (!(await confirmDialog(`This only removes "${x.name}" from Launchpad's records. Video files and folders on your drives are not touched. You can bring it back from Recently Deleted.`, { title: 'Delete this project?', ok: 'Delete', danger: true }))) return;
   if (S.project?.id === x.id) { await flushSave(); location.hash = '#/'; }
-  await attempt(() => api.del('/api/projects/' + x.id), 'Moved to trash');
+  await attempt(() => api.del('/api/projects/' + x.id), 'Moved to Recently Deleted');
   await refreshApp();
+}
+/** Deleted projects wait here: Restore puts one back as it was, Empty erases Launchpad's records of them for good. */
+async function trashDialog() {
+  const body = h('div', h('p.muted', 'Looking…'));
+  const d = dialog({ title: 'Recently Deleted', wide: true }, body);
+  const draw = async () => {
+    const r = await attempt(() => api.get('/api/trash'));
+    if (!r) return;
+    const list = r.projects;
+    const restore = async (x) => {
+      const p = await attempt(() => api.post('/api/trash/restore', { key: x.key }), 'Restored');
+      if (p) { await refreshApp(); draw(); }
+    };
+    const empty = async () => {
+      const n = list.length === 1 ? '1 project' : list.length + ' projects';
+      if (!(await confirmDialog(`Launchpad's records of ${n} are erased for good: titles, scripts, thumbnails and notes kept in Launchpad. This cannot be undone. Video files and folders on your drives are not touched.`, { title: 'Empty Recently Deleted?', ok: 'Empty', danger: true }))) return;
+      if (await attempt(() => api.post('/api/trash/empty'), 'Recently Deleted emptied')) draw();
+    };
+    mount(body,
+      h('p.muted', { style: { marginBottom: '12px' } }, 'Deleted projects stay here until you empty the list. Deleting only removes a project from Launchpad\'s records; video files and folders on your drives are never touched.'),
+      list.length ? h('div.import-list', list.map((x) => h('div.import-row',
+        h('span.grow', h('b', x.name), h('br'), h('small.muted', (x.title && x.title !== x.name ? x.title + ' · ' : '') + 'deleted ' + timeAgo(x.deletedAt))),
+        btn('Restore', () => restore(x), { kind: 'small' })))) : h('p', 'Recently Deleted is empty.'),
+      h('div.dialog-actions', h('span.spacer'), list.length > 0 && btn('Empty…', empty, { kind: 'danger' }), btn('Close', () => d.close(), { kind: 'ghost' })));
+  };
+  draw();
 }
 const manageItems = (x, close) => [
   h('button.menu-item',{type:'button',onclick:()=>{close();saveProjectAs(x);}},icon('copy'),'Save As…'),
@@ -186,6 +212,7 @@ const commands = menuBar({
       item('Open Project ZIP…', transfer.open),
       item('Open Timeline…', allEdits),
       item('Import Workspace Project…', importDialog),
+      item('Recently Deleted…', trashDialog),
       null,
       item('Save', open && (() => saveCurrent()), shortcut('Ctrl+S')),
       item('Save As…', open && (() => saveCurrent(true)), shortcut('Ctrl+Shift+S')),
@@ -359,7 +386,8 @@ function home() {
     h('header.home-head', h('h1', 'Projects'),
       h('p.muted', projects.length + (projects.length === 1 ? ' project' : ' projects'), ' · ',
         h('button.link', {type:'button', title:S.app.paths.data, onclick:settings}, 'Library location'), ' · ',
-        h('button.link', {type:'button', onclick:allEdits}, 'All timelines'))),
+        h('button.link', {type:'button', onclick:allEdits}, 'All timelines'), ' · ',
+        h('button.link', {type:'button', onclick:trashDialog}, 'Recently deleted'))),
     h('div.home-actions', btn('New Project', newProjectDialog, { kind: 'primary', ic: 'plus' }),
       btn('Open Project ZIP…', transfer.open, { ic: 'folder' }), btn('Import from Folder…', importDialog)),
     projects.length > 0 && h('div.project-grid', projects.map((x) => h('a.project-card', { href: `#/p/${x.id}/video` },
@@ -388,24 +416,56 @@ function newProjectDialog() {
       h('div.dialog-actions', submit)));
 }
 
+// The system's folder window: the Mac program opens it itself (at once); elsewhere the app's server does.
+function pickFolder(ask) {
+  const own = window.webkit?.messageHandlers?.lpChooseFolder;
+  return own ? own.postMessage(ask) : api.post('/api/choose-folder', ask);
+}
+
 async function importDialog() {
   const body = h('div', h('p.muted', 'Looking for projects…'));
   const d = dialog({ title: 'Import from Folder', wide: true }, body);
-  const scan = await attempt(() => api.get('/api/workspace'));
-  if (!scan) return;
-  if (!scan.channels.length) return mount(body, h('p', 'No project folders found.'), h('p.muted', 'Add project folders in Settings → Workspace.'),
-    btn('Workspace Settings', () => { d.close(); settings(); }, { ic: 'gear' }));
-  mount(body, h('p.muted', 'Select a local project folder to import its media and available metadata.'),
-    scan.channels.map((c) => h('section.import-channel',
-      h('h3', c.iconUrl && h('img.avatar', { src: c.iconUrl, alt: '' }), c.name, h('small.muted', ` · ${c.videos.length} videos`)),
-      h('div.import-list', c.videos.map((v) => h('div.import-row',
-        v.thumbs[0] ? h('img', { src: v.thumbs[0].url, alt: '', loading: 'lazy' }) : h('div.no-thumb', icon('image', 20)),
-        h('div.import-text', h('b', v.title), h('small.muted', [`${v.thumbs.length} thumbnail${v.thumbs.length === 1 ? '' : 's'}`, v.metaFiles.length ? 'metadata file' : null, v.scriptFile ? 'script' : null].filter(Boolean).join(' · '))),
-        v.projectId ? btn('Open', () => { d.close(); go('video', v.projectId); }) : btn('Import', async (e) => {
-          e.currentTarget.disabled = true;
-          const r = await attempt(() => api.post('/api/workspace/import', { videoDir: v.dir }));
-          if (r) { d.close(); await refreshApp(); go('video', r.project.id); toast('Imported'); }
-        }, { kind: 'primary' })))))));
+  const importVideo = async (dir) => {
+    const r = await attempt(() => api.post('/api/workspace/import', { videoDir: dir }));
+    if (r) { d.close(); await refreshApp(); go('video', r.project.id); toast(r.created ? 'Imported' : 'Opened'); }
+    return r;
+  };
+  // Pick any folder: one video, a profile, or a folder that holds them (a drive, say). Launchpad may only read
+  // inside trusted workspace folders, so the folder that is needed is added to them after one confirmation.
+  const choose = S.app.folderPicker && btn('Choose Folder…', async () => {
+    const picked = await attempt(() => pickFolder({ from: S.app.settings.workspaceRoots[0] || '', title: 'Choose a video project folder, or a folder that holds projects' }));
+    if (!picked?.folder) return;
+    const found = await attempt(() => api.post('/api/workspace/locate', { folder: picked.folder }));
+    if (!found) return;
+    if (!found.roots.length) return toast('No video projects found in ' + picked.folder);
+    const have = S.app.settings.workspaceRoots, added = found.roots.filter(r => !have.includes(r));
+    if (added.length) {
+      if (!await confirmDialog('Only trust folders and tools you control. Launchpad can read and change files in these projects and run their scripts on your computer. ' + added.join(', '), { title: 'Trust this folder?', ok: 'Trust and open' })) return;
+      const saved = await attempt(() => api.post('/api/settings', { workspaceRoots: [...have, ...added], trustWorkspaces: true }));
+      if (!saved) return;
+      S.app = saved;
+    }
+    if (found.videoDir && await importVideo(found.videoDir)) return;
+    draw();
+  }, { ic: 'folder', kind: 'primary', title: 'Pick a folder on this computer' });
+  const draw = async () => {
+    const scan = await attempt(() => api.get('/api/workspace'));
+    if (!scan) return;
+    if (!scan.channels.length) return mount(body, h('p', 'No project folders found yet.'),
+      h('p.muted', choose ? 'Choose a video project folder, or any folder that holds your projects.' : 'Add project folders in Settings → Workspace.'),
+      h('div.row', choose, btn('Workspace Settings', () => { d.close(); settings(); }, { ic: 'gear' })));
+    mount(body, h('div.row', h('p.muted.grow', 'Select a local project folder to import its media and available metadata.'), choose),
+      scan.channels.map((c) => h('section.import-channel',
+        h('h3', c.iconUrl && h('img.avatar', { src: c.iconUrl, alt: '' }), c.name, h('small.muted', ` · ${c.videos.length} videos`)),
+        h('div.import-list', c.videos.map((v) => h('div.import-row',
+          v.thumbs[0] ? h('img', { src: v.thumbs[0].url, alt: '', loading: 'lazy' }) : h('div.no-thumb', icon('image', 20)),
+          h('div.import-text', h('b', v.title), h('small.muted', [`${v.thumbs.length} thumbnail${v.thumbs.length === 1 ? '' : 's'}`, v.metaFiles.length ? 'metadata file' : null, v.scriptFile ? 'script' : null].filter(Boolean).join(' · '))),
+          v.projectId ? btn('Open', () => { d.close(); go('video', v.projectId); }) : btn('Import', async (e) => {
+            const b = e.currentTarget; b.disabled = true;
+            if (!await importVideo(v.dir)) b.disabled = false;
+          }, { kind: 'primary' })))))));
+  };
+  await draw();
 }
 
 export function channelDialog(channel) {
@@ -456,7 +516,7 @@ export function settingsDialog(initial) {
     btn('Remove', () => { rootList = rootList.filter((r) => r !== folder); drawRoots(); }, { kind: 'ghost small', title: 'Stop using this folder. Nothing in it is deleted.' }))) : h('p.muted', 'No workspace folders yet.'));
   const pickRoot = btn('Add Folder…', async () => {
     pickRoot.disabled = true;
-    try { const r = await attempt(() => api.post('/api/choose-folder', { from: rootList.at(-1) || '', title: 'Choose a workspace folder' })); if (r?.folder) addRoot(r.folder); }
+    try { const r = await attempt(() => pickFolder({ from: rootList.at(-1) || '', title: 'Choose a workspace folder' })); if (r?.folder) addRoot(r.folder); }
     finally { pickRoot.disabled = false; }
   }, { ic: 'folder', kind: 'small' });
   const addTyped = () => { addRoot(typed.value); typed.value = ''; };

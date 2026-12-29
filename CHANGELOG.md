@@ -4,6 +4,8 @@
 
 - The Mac app opens in its own window and exports MP4 with WebKit, which is part of macOS. It no longer needs Chrome, and Macs with Apple chips no longer ask for Rosetta. An installed Chrome, Edge, Brave or Chromium is still used for exports.
 - Settings → Workspace lists its folders and adds one with the system's folder window on Windows and Mac. A path can still be typed.
+- Import from Folder has **Choose Folder…**: pick a video project, a profile folder or a folder that holds them, confirm trust once, and it opens. The workspace folder it needs is added for you.
+- **Recently Deleted** (File menu and the Projects page) lists deleted projects with **Restore** and **Empty**. The delete prompt now says that only Launchpad's record goes and files on your drives are not touched.
 - Export mixes timeline audio with FFmpeg 8 and newer.
 - Exported video streams state BT.709 limited range, matching the file's tags.
 

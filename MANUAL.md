@@ -31,7 +31,9 @@ Use the tabs across the top in any order. In a narrow window, click the current 
 | Details | Prepare the description and tags. |
 | Publish | Export the video and copy the details for your destination. Uploading is a separate step. |
 
-**To open an existing workspace**, go to **Launchpad → Settings… → Workspace**. Under **Workspace folders**, choose **Add Folder…** and select a folder you control. On Linux, type its full path and choose **Add**. Choose **Save settings**, review the paths and select **Trust and save**. Projects and nearby tools can run code on your computer. Choose **File → Import Workspace Project…** and select the project. Keep its original folder accessible.
+**To open an existing project folder**, choose **Import from Folder…**, then **Choose Folder…**, and select the video's folder, its profile folder or a folder that holds them (a drive, say). Review the path and select **Trust and open**. Projects and nearby tools can run code on your computer, so choose only folders you control. One video opens at once; otherwise select it in the list. Keep its original folder accessible. The trusted folders are listed in **Launchpad → Settings… → Workspace**, where **Add Folder…** adds one and **Remove** drops it. On Linux, type the full path there and choose **Add**.
+
+**Deleting a project** only removes it from Launchpad's records. Video files and folders on your drives are not touched. Deleted projects wait in **Recently Deleted** (File menu, or the link on the Projects page): **Restore** puts one back as it was, and **Empty…** erases Launchpad's records of them for good.
 
 ## Edit the timeline
 

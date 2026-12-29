@@ -140,6 +140,9 @@ route('GET', '/api/projects/:id', (ctx) => {
 });
 route('PUT', '/api/projects/:id', async (ctx) => json(ctx.res, store.patchProject(ctx.p.id, await ctx.body())));
 route('DELETE', '/api/projects/:id', (ctx) => { store.deleteProject(ctx.p.id); json(ctx.res, { ok: true }); });
+route('GET', '/api/trash', (ctx) => json(ctx.res, { projects: store.listTrash() }));
+route('POST', '/api/trash/restore', async (ctx) => { const b = await ctx.body(); json(ctx.res, store.restoreProject(b.key)); });
+route('POST', '/api/trash/empty', (ctx) => { if (!browserSession(ctx.req)) throw httpError(403, 'Empty Recently deleted in the desktop app.'); json(ctx.res, store.emptyTrash()); });
 route('POST', '/api/projects/:id/duplicate', (ctx) => json(ctx.res, store.duplicateProject(ctx.p.id), 201));
 route('POST', '/api/projects/:id/detect-length', (ctx) => json(ctx.res, act.detectLength(ctx.p.id)));
 route('GET', '/api/projects/:id/final-file', (ctx) => {
@@ -330,6 +333,14 @@ route('POST', '/api/choose-folder', async (ctx) => {
   if (!browserSession(ctx.req)) throw httpError(403, 'Choose folders in the desktop app.');
   const b = await ctx.body();
   json(ctx.res, await chooseFolder(typeof b.from === 'string' ? b.from : '', typeof b.title === 'string' ? b.title : undefined));
+});
+
+// Which workspace folders a chosen folder needs so its projects can be opened. Nothing is trusted or saved here.
+route('POST', '/api/workspace/locate', async (ctx) => {
+  if (!browserSession(ctx.req)) throw httpError(403, 'Choose folders in the desktop app.');
+  const folder = String((await ctx.body()).folder || '');
+  if (!path.isAbsolute(folder)) throw httpError(400, 'Choose an existing folder.');
+  json(ctx.res, ws.locateProjects(folder));
 });
 
 // settings

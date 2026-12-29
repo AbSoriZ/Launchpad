@@ -9,8 +9,35 @@
 import Cocoa
 import WebKit
 
+// The folder window, asked for by the app's own pages: window.webkit.messageHandlers.lpChooseFolder.postMessage({from, title})
+// answers {folder} ("" when cancelled). It opens at once as a sheet, where a helper program took seconds to start.
+final class FolderChooser: NSObject, WKScriptMessageHandlerWithReply {
+  func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage, replyHandler: @escaping (Any?, String?) -> Void) {
+    let host = message.frameInfo.securityOrigin.host
+    guard message.frameInfo.isMainFrame, host == "127.0.0.1" || host == "localhost" else { return replyHandler(nil, "Not allowed") }
+    let ask = message.body as? [String: Any] ?? [:]
+    let panel = NSOpenPanel()
+    panel.canChooseDirectories = true
+    panel.canChooseFiles = false
+    panel.allowsMultipleSelection = false
+    panel.canCreateDirectories = true
+    panel.prompt = "Choose"
+    if let title = ask["title"] as? String, !title.isEmpty { panel.message = title }
+    var from = ask["from"] as? String ?? ""
+    var dir: ObjCBool = false
+    while !from.isEmpty && from != "/" && !(FileManager.default.fileExists(atPath: from, isDirectory: &dir) && dir.boolValue) {
+      from = (from as NSString).deletingLastPathComponent
+    }
+    if !from.isEmpty && from != "/" { panel.directoryURL = URL(fileURLWithPath: from, isDirectory: true) }
+    let done: (NSApplication.ModalResponse) -> Void = { replyHandler(["folder": $0 == .OK ? (panel.url?.path ?? "") : ""], nil) }
+    if let window = message.webView?.window { panel.beginSheetModal(for: window, completionHandler: done) } else { panel.begin(completionHandler: done) }
+  }
+}
+let folderChooser = FolderChooser()
+
 func configuration() -> WKWebViewConfiguration {
   let c = WKWebViewConfiguration()
+  c.userContentController.addScriptMessageHandler(folderChooser, contentWorld: .page, name: "lpChooseFolder")
   c.mediaTypesRequiringUserActionForPlayback = []   // sound without a click first, as in the app-mode browser window
   if #available(macOS 12.3, *) { c.preferences.isElementFullscreenEnabled = true }
   return c
