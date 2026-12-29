@@ -12,6 +12,7 @@ import { spawn } from 'node:child_process';
 import * as store from './lib/store.mjs';
 import * as ws from './lib/workspace.mjs';
 import * as act from './lib/actions.mjs';
+import * as youtube from './lib/youtube.mjs';
 import * as scripts from './lib/scripts.mjs';
 import { toolNames } from './lib/mcp.mjs';
 globalThis.__launchpadServer = true;   // lib/mcp.mjs: timeline edits run here, never in another process's copy
@@ -165,6 +166,16 @@ route('POST', '/api/projects/:id/thumbnails/:tid/preview', async (ctx) => {
   fs.writeFileSync(path.join(store.projectDir(p.id), `preview_${ctx.p.tid}.jpg`), buffer);
   json(ctx.res, { ok: true });
 });
+// YouTube results for Preview: the creator's own search box only, never an agent's request.
+const ownWindow = (req) => { if (!browserSession(req)) throw httpError(403, 'Search YouTube from Preview in the desktop app.'); };
+route('POST', '/api/projects/:id/youtube-search', async (ctx) => {
+  ownWindow(ctx.req);
+  const b = await ctx.body(), p = store.getProject(ctx.p.id), found = await youtube.search({ q: b.q, language: p.language, region: p.region });
+  json(ctx.res, store.mutateProject(p.id, (now) => { now.competitors = found; }));
+});
+route('DELETE', '/api/projects/:id/youtube-search', (ctx) => { ownWindow(ctx.req); json(ctx.res, store.mutateProject(ctx.p.id, (p) => { p.competitors = null; })); });
+route('GET', '/media/youtube/:id', async (ctx) => { ownWindow(ctx.req); sendFile(ctx.res, await youtube.cover(ctx.p.id), { cache: true }); });
+route('GET', '/media/youtube-avatar', async (ctx) => { ownWindow(ctx.req); sendFile(ctx.res, await youtube.avatar(ctx.q.get('url') || ''), { cache: true }); });
 route('DELETE', '/api/projects/:id/thumbnails/:tid', (ctx) => json(ctx.res, store.removeThumbnail(ctx.p.id, ctx.p.tid)));
 route('POST', '/api/projects/:id/suggestions', async (ctx) => { const b = await ctx.body(); json(ctx.res, act.addSuggestions(ctx.p.id, { kind: b.kind, items: b.items, source: b.source || 'pasted' }).project); });
 route('POST', '/api/projects/:id/seen', async (ctx) => json(ctx.res, act.markSuggestionsSeen(ctx.p.id, (await ctx.body()).ids)));

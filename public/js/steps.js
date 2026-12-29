@@ -1,6 +1,6 @@
 // Independent views of the open project.
 import { h, mount, icon, btn, toast, dialog, popover, field, segmented, checksList, autoGrow, copyText, download, debounce, timeAgo, confirmDialog } from './ui.js';
-import { S, api, attempt, act, patch, savePrefs, setTheme, channelOf, thumbUrl, draftVideo, comparisonVideos, orderedVideos, saveOrder, reshuffle, channelCard, addThumbnailFiles } from './state.js';
+import { S, api, attempt, act, patch, savePrefs, setTheme, channelOf, thumbUrl, draftVideo, comparisonVideos, searchYouTube, orderedVideos, saveOrder, reshuffle, channelCard, addThumbnailFiles } from './state.js';
 import { aiDialog, go, channelMenu, renderNav, settingsDialog, builtinProblem } from './app.js';
 import { compareManager } from './compare.js';
 import { scriptStep } from './script.js';
@@ -478,7 +478,12 @@ function previewOptions(device) {
   return { surface: pv.surface, device, theme: S.prefs.theme, draft: draftVideo({ title: lookTitle || undefined, thumbId: (mine && look.thumb) || undefined }), videos: ordered, slot,
     onMove: (slot) => { patch({ slot: Math.max(1, Math.min(slot, videos.length + 1)) }); previewRefresh?.(); },
     onReorder: ({ id, target }) => { const r = reorderVideos(ordered, slot, pv.surface, id, target); if (!r) return; saveOrder(pv.surface, r.ids); if (r.slot !== slot) patch({ slot: r.slot }); previewRefresh?.(); },
-    channel: channelCard(),
+    channel: channelCard(), query: p.competitors?.query || p.idea?.keyword || p.title || '',
+    onSurface: (surface) => { pv.surface = surface; savePrefs(); rerenderStep(); },
+    onSearch: async (q) => {
+      const busy = (on) => previewHandles.forEach(({ handle }) => handle.update({ busy: on }));
+      busy(true); if (!(await searchYouTube(q))) busy(false);   // found: the step is drawn again with the results
+    },
     effects: { grayscale: pv.grayscale, blur: pv.blur, vision: pv.vision, highlight: pv.highlight, safeZones: pv.safeZones, guides: guidesNow() },
     // one device: as large as the room allows without leaving the screen; all devices: each as wide as its cell
     scale: pv.device === 'all' ? 'fit' : pv.scale === 'fit' ? 'contain' : pv.scale };
@@ -488,7 +493,7 @@ function previewStep() {
   if (look.id !== p.id) look = { id: p.id, title: null, thumb: null };
   if (look.thumb && !p.thumbnails.some((t) => t.id === look.thumb)) look.thumb = null;
   lookedAtTitle(p);   // a title option deleted (or used) since it was picked here is dropped
-  const { videos } = comparisonVideos();
+  const { videos, found } = comparisonVideos();
   const set = (key, value, restage) => { pv[key] = value; savePrefs(); restage ? rerenderStep() : (update(), drawBar()); };
   const update = () => previewHandles.forEach(({ handle, device }) => handle.update(previewOptions(device)));
   softFns.push((keys) => {
@@ -560,9 +565,9 @@ function previewStep() {
   drawBar();
   const bar = h('div.pv-bar', left, right);
 
-  const status = h('div.pv-status', { title: 'Compare project covers locally. Rearranging this preview leaves your projects unchanged.' }, icon('info', 14), h('span.pv-what',
-    videos.length ? 'Drag cards to rearrange the local preview.' : 'Add other projects to compare covers here.'),
-    h('button.link', { type: 'button', onclick: otherSources }, 'Choose projects…'));
+  const status = h('div.pv-status', { title: 'Rearranging this preview leaves your projects unchanged.' }, icon('info', 14), h('span.pv-what',
+    pv.surface === 'channel' ? 'A channel page shows only its own videos.' : found ? `YouTube results for “${p.competitors.query}”. Drag any video to move it.` : videos.length ? 'Drag cards to rearrange the local preview.' : 'Type in the YouTube search bar and press Enter to see your thumbnail among real videos.'),
+    found ? h('button.link', { type: 'button', onclick: () => searchYouTube('') }, 'Remove results') : h('button.link', { type: 'button', onclick: otherSources }, 'Choose projects…'));
 
   const all = pv.device === 'all';
   const stage = h('div.pv-stage' + (all ? '.all' : pv.scale === 'fit' ? '.contain' : ''));

@@ -20,7 +20,7 @@ function loadPrefs() {
   try {
     const saved = JSON.parse(localStorage.getItem('launchpad.prefs') || '{}');
     const theme = (saved.theme || saved.preview?.theme) === 'light' ? 'light' : 'dark';
-    return { ...defaults, ...saved, theme, preview: { ...defaults.preview, ...(saved.preview || {}), highlight: false } };
+    return { ...defaults, ...saved, theme, preview: { ...defaults.preview, ...(saved.preview || {}), ...(saved.preview?.v ? {} : { surface: 'home', v: 2 }), highlight: false } };
   } catch { return defaults; }
 }
 export function savePrefs() { localStorage.setItem('launchpad.prefs', JSON.stringify(S.prefs)); }
@@ -174,7 +174,7 @@ export function draftVideo({ thumbId, title } = {}) {
   const p = S.project; const ch = channelOf(p);
   const t = (thumbId && p.thumbnails.find((x) => x.id === thumbId)) || activeThumbnail(p);
   return { id: 'draft', isDraft: true, coverRatio:thumbRatio(t,p.videoFormat), title: (title ?? p.title) || 'Your title goes here', thumbUrl: thumbUrl(p, t) || NO_THUMB,
-    channelName: ch?.name || '', channelAvatarUrl: ch?.avatarUrl || null, durationSec: durationOf(p),
+    channelName: ch?.name || '', channelAvatarUrl: ch?.avatarUrl || null, durationSec: durationOf(p), views: 'No views', age: 'Just now', stats: 'No views · Just now',
     description: (p.description || '').split(/\n\s*\n/)[0].slice(0, 200) };
 }
 /** Compare covers with selected local projects. The selection is local to this window's preferences. */
@@ -188,8 +188,11 @@ export function localCards() {
   return [...projects, ...S.localVideos.filter(v => !ids.has(v.id) && !ids.has(v.projectId))];
 }
 export function comparisonVideos() {
+  if (S.prefs.preview.surface === 'channel') return { found: false, videos: localCards().filter(v => v.channelName === (channelOf()?.name || '')) };   // a channel page holds its own videos only
   const selection = S.prefs.comparisons?.[S.project.id];
-  return { videos: localCards().filter(v => !selection || selection.includes(v.id)) };
+  const results = (S.project.competitors?.videos || []).map(v => ({ ...v, thumbUrl: '/media/youtube/' + v.id, channelAvatarUrl: v.avatar ? '/media/youtube-avatar?url=' + encodeURIComponent(v.avatar) : null, stats: [v.views, v.age].filter(Boolean).join(' · ') }));
+  // Search results are shown alone, like the page they come from; without a search, the other local projects.
+  return { found: results.length > 0, videos: results.length ? results : localCards().filter(v => !selection || selection.includes(v.id)) };
 }
 function mulberry(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
 /**
@@ -208,6 +211,18 @@ export function saveOrder(surface, ids) { const all = (S.prefs.orders ||= {}); (
 /** Shuffle: a new random order for the videos around the draft; orders made by dragging are dropped (the bar then moves the draft too). */
 export function reshuffle() { S.prefs.seeds[S.project.id] = Math.floor(Math.random() * 1e9) + 1; if (S.prefs.orders) delete S.prefs.orders[S.project.id]; savePrefs(); }
 export const channelCard = () => channelOf();
+
+/** Puts the real YouTube results for `q` around the draft; without `q`, takes them away. An order made by dragging belonged to the old videos. */
+export async function searchYouTube(q) {
+  const url = `/api/projects/${S.project.id}/youtube-search`;
+  return act(async () => {
+    const p = await (q ? api.post(url, { q }) : api.del(url));
+    if (S.prefs.orders) delete S.prefs.orders[p.id];
+    if (q && S.prefs.preview.surface === 'channel') S.prefs.preview.surface = 'home';   // a channel page shows no results; every other page keeps its place
+    savePrefs();
+    return p;
+  });
+}
 
 // ---------- thumbnails ----------
 export async function addThumbnailFiles(files) {

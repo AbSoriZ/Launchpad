@@ -1548,6 +1548,12 @@ await test('editor: the Premiere commands, one test each: files before and after
   assert.equal(r.status, 0, out.slice(-2000));
 });
 
+await test('Preview searches YouTube with plain errors and no retries (test/youtube-search.mjs, faked answers, its own process)', async () => {
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./youtube-search.mjs', import.meta.url))], { env: { ...process.env, LAUNCHPAD_TEST_TMP: process.env.LAUNCHPAD_TEST_TMP || path.dirname(tmp) }, encoding: 'utf8', timeout: 60e3, windowsHide: true });
+  assert.equal(r.status, 0, ((r.stdout || '') + (r.stderr || '')).slice(-2000));
+});
+
 await test('built-in AI: plan only, limits and sign-in read from the answer, nothing handed down (lib/runner.mjs)', async () => {
   const RN = await import('../lib/runner.mjs');
   assert.equal(RN.classify('Not logged in · Please run /login'), 'signin');

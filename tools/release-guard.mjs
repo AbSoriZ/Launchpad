@@ -19,13 +19,13 @@ const sourceOnly = [
   'test/desktop-packages.mjs', 'test/desktop-safety.mjs', 'test/edit-ask.mjs',
   'test/editor-commands.mjs', 'test/local-client.mjs', 'test/media-import.mjs',
   'test/project-zip.mjs', 'test/transfer.mjs', 'test/packaged-start.mjs', 'test/providers.mjs', 'test/restart-reload.mjs',
-  'test/ripple-link.mjs', 'test/security.mjs', 'test/smoke.mjs', 'test/tooltips.mjs',
+  'test/ripple-link.mjs', 'test/security.mjs', 'test/smoke.mjs', 'test/tooltips.mjs', 'test/youtube-search.mjs',
   'tools/browser-driver.mjs', 'tools/build-live.mjs', 'tools/desktop-files.json',
   'tools/make-mac-app.mjs', 'tools/native-zero-mask.patch', 'tools/package-app.mjs',
   'tools/package-desktop.mjs', 'tools/playbook-note.mjs', 'tools/release-guard.mjs',
   'tools/script-history.mjs',
 ];
-const programPath = /^(?:LICENSE|package\.json|(?:app|server|mcp-stdio)\.mjs|(?:lib|shared)\/[\w-]+\.[cm]js|(?:lib|public)\/vendor\/[\w.-]+\.(?:cjs|mjs|js|md|txt)|public\/(?:index\.html|favicon\.ico|dev\/preview\.html|js\/[\w-]+\.js|css\/[\w-]+\.css)|canvas-player\/(?:index\.html|package\.json|(?:player|scripts|tools)\/[\w-]+\.c?js))$/;
+const programPath = /^(?:LICENSE|package\.json|(?:app|server|mcp-stdio)\.mjs|(?:lib|shared)\/[\w-]+\.[cm]js|(?:lib|public)\/vendor\/[\w.-]+\.(?:cjs|mjs|js|md|txt)|public\/vendor\/roboto-(?:400|500|700)\.woff2|public\/(?:index\.html|favicon\.ico|dev\/preview\.html|js\/[\w-]+\.js|css\/[\w-]+\.css)|canvas-player\/(?:index\.html|package\.json|(?:player|scripts|tools)\/[\w-]+\.c?js))$/;
 const secretRules = [
   ['private key', /-----BEGIN (?:[A-Z0-9 ]+ )?PRIVATE KEY-----/],
   ['provider credential', /(?:\bgh[opusr]_[a-zA-Z0-9]{32,}|\bgithub_pat_[a-zA-Z0-9_]{50,}|\bAIza[\w-]{35}|\bsk-[\w-]{28,}|\bxox[baprs]-[\w-]{20,}|\bAKIA[A-Z0-9]{16})/],

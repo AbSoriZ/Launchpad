@@ -1,17 +1,17 @@
-// Device-sized mockups for checking the project's cover, title and layout.
+// Layout simulations of YouTube on each device, drawn here (not captures), to judge a cover and title where viewers meet them.
 import { formatDuration, escapeHtml } from '/shared/format.mjs';
 
 export const DEVICES = {
-  desktop: { label: 'Desktop', w: 1440, h: 900 },
-  tablet: { label: 'Tablet', w: 820, h: 1180 },
+  desktop: { label: 'Desktop', w: 1920, h: 1080 },
+  tablet: { label: 'Tablet', w: 1180, h: 820 },
   phone: { label: 'Phone', w: 390, h: 844 },
   tv: { label: 'TV', w: 1920, h: 1080 },
 };
 export const SURFACES = {
-  home: { label: 'Grid' },
-  search: { label: 'List' },
-  watch: { label: 'Compact' },
-  channel: { label: 'Profile' },
+  home: { label: 'Home' },
+  search: { label: 'Search' },
+  watch: { label: 'Suggested' },
+  channel: { label: 'Channel' },
 };
 
 const esc = escapeHtml;
@@ -89,34 +89,127 @@ function thumb(v, ctx, hover = true) {
   return `<div class="mock-thumb"${coverStyle(v)}>${h}</div>`;
 }
 const title = (v, tag = 'h3') => `<${tag} class="mock-title">${esc(v.title || '')}</${tag}>`;
+
+// ---------- icons (24 x 24, drawn as lines) ----------
+const PATHS = {
+  menu: 'M3 6h18M3 12h18M3 18h18', search: 'M10.5 4a6.5 6.5 0 1 0 0 13 6.5 6.5 0 0 0 0-13M15.2 15.2 21 21', back: 'M20 12H4M11 5l-7 7 7 7',
+  mic: 'M12 3a3 3 0 0 0-3 3v5a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21', plus: 'M12 5v14M5 12h14',
+  bell: 'M6 16.5V11a6 6 0 0 1 12 0v5.5l1.5 1.5h-15zM10 20.5a2 2 0 0 0 4 0', cast: 'M3 8V5h18v14h-7M3 12a7 7 0 0 1 7 7M3 15.5A3.5 3.5 0 0 1 6.5 19M3 19h.01',
+  home: 'M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z', shorts: 'M15.5 3.6 7 8.2a3.4 3.4 0 0 0 .5 6.2l1 .4-1.2.6a3.3 3.3 0 0 0 3.2 5.8l7.8-4.4a3.4 3.4 0 0 0-.6-6.2l-1-.4 1.6-.8a3.3 3.3 0 0 0-2.8-5.8M10.3 9.4v5.2l4.4-2.6z',
+  subs: 'M4 9.5h16V20H4zM6 6.5h12M8 3.5h8M10.3 12v5.5l4.6-2.75z', you: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 7a2.8 2.8 0 1 0 0 5.6A2.8 2.8 0 0 0 12 7M6.3 18.2a6 6 0 0 1 11.4 0',
+  history: 'M4 5v4h4M4.6 9a8 8 0 1 1-.6 4M12 8v4.5l3 2', list: 'M4 6h16M4 11h16M4 16h8M15.5 14v6l4.5-3z', video: 'M4 5h16v14H4zM10 9v6l5-3z', clock: 'M12 3.5a8.5 8.5 0 1 0 0 17 8.5 8.5 0 0 0 0-17M12 7.5V12l3.5 2',
+  like: 'M7 10.5 11.5 3c1.8 0 2.6 1.3 2.2 3l-.8 3.5H19a1.8 1.8 0 0 1 1.7 2.3l-1.9 6.7a2 2 0 0 1-1.9 1.5H7zM3.5 10.5H7V20H3.5z', share: 'M13.5 5v4C7 9.500 4 13.500 3 19c2.500-3.700 5.500-5 10.500-5v4.200L21 11.500z',
+  save: 'M6 4h12v16.500l-6-4.500-6 4.500z', trending: 'M12 3c1 4 5.500 5.500 5.500 10.500a5.500 5.500 0 0 1-11 0c0-2 1-3.500 2-4.500.300 1.500 1 2.300 2 2.500C10 8.500 10.500 5.500 12 3', game: 'M7 8h10a4 4 0 0 1 4 4.500l-.6 4a2.300 2.300 0 0 1-4.200 1L15 15.500H9l-1.200 2a2.300 2.300 0 0 1-4.200-1l-.6-4A4 4 0 0 1 7 8M8 10.500v3M6.500 12h3M15.500 12h.01M17.500 11h.01', music: 'M9.500 18V5.500L18 4v11.500M9.500 18a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0M18 15.500a2.500 2.500 0 1 1-5 0 2.500 2.500 0 0 1 5 0',
+  gear: 'M12 9a3 3 0 1 0 0 6 3 3 0 0 0 0-6M12 3v3M12 18v3M3 12h3M18 12h3M5.600 5.600l2.200 2.200M16.200 16.200l2.200 2.200M18.400 5.600l-2.200 2.200M7.800 16.200l-2.200 2.200', filter: 'M4 7h10M18 7h2M4 17h2M10 17h10M16 4.500v5M8 14.500v5',
+};
+const ico = (name, size = 24) => `<svg class="mock-i" width="${size}" height="${size}" viewBox="0 0 24 24" aria-hidden="true"><path d="${PATHS[name]}"/></svg>`;
+const kebab = '<svg class="mock-kebab" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="5.500" r="1.500"/><circle cx="12" cy="12" r="1.500"/><circle cx="12" cy="18.500" r="1.500"/></svg>';
+const logo = '<span class="mock-logo" data-go="home"><svg width="29" height="20" viewBox="0 0 29 20" aria-hidden="true"><rect width="29" height="20" rx="5.500" fill="#f03"/><path d="M11.600 5.700v8.600L19 10z" fill="#fff"/></svg><b>YouTube</b></span>';
+const tick = '<svg class="mock-tick" width="14" height="14" viewBox="0 0 24 24" aria-hidden="true"><path fill-rule="evenodd" d="M12 2a10 10 0 1 0 0 20 10 10 0 0 0 0-20m-1.800 15-4.700-4.700 1.600-1.600 3.100 3.100 6.700-6.700 1.600 1.600z"/></svg>';
+
+// The page and its title measurements need YouTube's font; it comes with the app, so this takes no time.
+if (typeof document !== 'undefined' && document.fonts) await Promise.all([400, 500, 700].map((w) => document.fonts.load(`${w} 16px Roboto`))).catch(() => {});
+
+// ---------- cards ----------
+/** "534K views" as YouTube's Home and Channel pages show it: a play mark and the number. */
+function counts(v) {
+  if (!v.views && !v.age) return esc(v.stats || '');
+  const n = /^\d[\d.,]*(?:\s?(?:[KMB]|mil|mill\.|Mio\.|Mrd\.))?(?=\s|$)/i.exec(v.views || '');
+  return `<span class="mock-views">${n ? '<svg width="12" height="12" viewBox="0 0 12 12" aria-hidden="true"><path d="M2.500 1.700v8.600L10 6z"/></svg>' + esc(n[0]) : esc(v.views || '')}</span>${v.age ? `<span class="mock-age">${esc(v.age)}</span>` : ''}`;
+}
+const channelLine = (v) => (v.channelName ? esc(v.channelName) + (v.verified ? tick : '') : '');
 function card(v, ctx, style = 'rich') {
-  const identity = v.channelName ? '<div class="mock-sub">' + esc(v.channelName) + '</div>' : '';
-  const description = style === 'srow' && v.description ? '<div class="mock-desc">' + esc(v.description) + '</div>' : '';
-  const avatar = (style === 'rich' || style === 'pcard') && v.channelName ? vAvatar(v, 32) : '';
-  const details = '<div class="mock-info">' + title(v) + identity + description + '</div>';
-  return '<div class="mock-card mock-' + style + draftCls(v, ctx) + '"' + vLink(v) + '>' + thumb(v, ctx) +
-    (style === 'pcard' || style === 'rich' ? '<div class="mock-det">' + avatar + details + '</div>' : details) + '</div>';
+  const name = channelLine(v), stats = esc(v.stats || ''), sub = (html, cls = '') => (html ? `<div class="mock-sub${cls}">${html}</div>` : '');
+  let body;
+  if (style === 'srow') body = `<div class="mock-info">${title(v)}${sub(stats)}${name ? `<div class="mock-by">${vAvatar(v, 24)}${sub(name)}</div>` : ''}${v.description ? `<div class="mock-desc">${esc(v.description)}</div>` : ''}</div>${kebab}`;
+  else if (style === 'pcard') body = `<div class="mock-det">${vAvatar(v, 36)}<div class="mock-info">${title(v)}${sub([name, stats].filter(Boolean).join(' · '))}</div>${kebab}</div>`;
+  else if (style === 'rich') body = `<div class="mock-det">${vAvatar(v, 36)}<div class="mock-info">${title(v)}${sub(`<span>${name}</span>` + counts(v), ' mock-counts')}</div>${kebab}</div>`;
+  else if (style === 'own') body = `<div class="mock-det"><div class="mock-info">${title(v)}${sub(counts(v), ' mock-counts')}</div>${kebab}</div>`;
+  else body = `<div class="mock-info">${title(v)}${sub(name)}${sub(stats)}</div>${style === 'ccard' ? kebab : ''}`;
+  return `<div class="mock-card mock-${style === 'own' ? 'rich mock-own' : style}${draftCls(v, ctx)}"${vLink(v)}>${thumb(v, ctx)}${body}</div>`;
+}
+const cards = (list, ctx, style) => `<div class="mock-list mock-list-${style === 'own' ? 'rich' : style}">${list.map((v) => card(v, ctx, style)).join('')}</div>`;
+
+// ---------- the pages around the cards ----------
+const chips = (names) => `<div class="mock-chips">${names.map((n, i) => `<span${i ? '' : ' class="on"'}>${n}</span>`).join('')}</div>`;
+const HOME_CHIPS = ['All', 'Gaming', 'Music', 'Live', 'Mixes', 'Podcasts', 'Action-adventure games', 'News', 'Comedy', 'Recently uploaded', 'Watched', 'New to you'];
+const SEARCH_CHIPS = ['All', 'Shorts', 'Videos', 'Unwatched', 'Watched', 'Recently uploaded', 'Live', 'Playlists'];
+/** YouTube's own search bar. What is typed in it survives a redraw (render() below). */
+const searchBar = (o, phone) => `<form class="mock-search"><input type="text" name="q" maxlength="200" autocomplete="off" spellcheck="false" placeholder="${phone ? 'Search YouTube' : 'Search'}" aria-label="Search YouTube" value="${esc(o.query || '')}"><button type="submit" aria-label="Search">${ico('search')}</button></form>`;
+const me = (o, size) => avatar(o.channel?.name || o.draft?.channelName || 'You', o.channel?.avatarUrl, size);
+const round = (name) => `<span class="mock-round">${ico(name)}</span>`;
+
+const DOTS = '<svg width="24" height="24" viewBox="0 0 24 24" fill="currentColor"><circle cx="5" cy="12" r="1.700"/><circle cx="12" cy="12" r="1.700"/><circle cx="19" cy="12" r="1.700"/></svg>';
+function guide(o) {
+  const chevron = (down) => `<svg class="mock-i mock-chev" width="24" height="24" viewBox="0 0 24 24" aria-hidden="true"><path d="${down ? 'M5 9l7 7 7-7' : 'M5 15l7-7 7 7'}"/></svg>`;
+  const row = (icon, label, go, open) => `<div class="mock-g${go === 'home' && o.surface === 'home' ? ' on' : ''}"${go ? ` data-go="${go}"` : ''}>${icon ? ico(icon) : DOTS}<span>${label}</span>${open == null ? '' : chevron(!open)}</div>`;
+  const under = (rows) => (rows ? `<div class="mock-under">${rows}</div>` : '');
+  const others = [...new Map(o.videos.filter((v) => v.channelName && v.channelName !== o.draft?.channelName).map((v) => [v.channelName, v])).values()].slice(0, 3);
+  return '<div class="mock-guide">' + row('home', 'Home', 'home') + row('shorts', 'Shorts') + row('you', 'You', 'channel', true) + under(row('history', 'History') + row('list', 'Playlists') + row('like', 'Liked videos')) +
+    row('subs', 'Subscriptions', null, others.length > 0) + under(others.map((v) => `<div class="mock-g">${vAvatar(v, 24)}<span>${esc(v.channelName)}</span></div>`).join('')) + row(null, 'More', null, false) + '<div class="mock-foot"><span>Terms</span><span>Privacy</span><span>More</span></div></div>';
+}
+const miniGuide = (o) => `<div class="mock-mini">${[['home', 'home'], ['shorts'], ['you', 'channel'], ['subs']].map(([i, go]) => `<span class="${go === 'home' && o.surface === 'home' ? 'on' : ''}"${go ? ` data-go="${go}"` : ''}>${ico(i)}</span>`).join('')}<span>${DOTS}</span></div>`;
+const masthead = (o) => `<div class="mock-top">${`<span class="mock-left">${round('menu')}${logo}</span>`}<span class="mock-mid">${searchBar(o)}<span class="mock-round mock-mic">${ico('mic')}</span></span><span class="mock-right"><span class="mock-create">${ico('plus')}Create</span>${me(o, 32)}</span></div>`;
+function appBar(o) {
+  if (o.surface === 'search') return `<div class="mock-top"><span class="mock-round" data-go="home">${ico('back')}</span>${searchBar(o, true)}<span class="mock-round mock-mic">${ico('mic')}</span></div>`;
+  if (o.surface === 'channel') return `<div class="mock-top"><span class="mock-round" data-go="home">${ico('back')}</span><span class="mock-right">${round('cast')}<span class="mock-round" data-go="search">${ico('search')}</span>${kebab}</span></div>`;
+  return `<div class="mock-top">${logo}<span class="mock-right">${round('cast')}${round('bell')}<span class="mock-round" data-go="search">${ico('search')}</span></span></div>`;
+}
+const tabBar = (o) => '<div class="mock-tabs-bottom">' + [['home', 'Home', 'home'], ['shorts', 'Shorts'], ['plus', ''], ['subs', 'Subscriptions'], ['you', 'You', 'channel']].map(([i, label, go]) =>
+  `<span class="${go === o.surface ? 'on' : ''}${label ? '' : ' mock-add'}"${go ? ` data-go="${go}"` : ''}>${label === 'You' ? me(o, 24) : ico(i, label ? 24 : 26)}${label && `<i>${label}</i>`}</span>`).join('') + '</div>';
+
+/** The video being watched on the Suggested page: the first one. It is not a card, so it keeps its place. */
+function player(v) {
+  const len = formatDuration(v?.durationSec) || '10:00';
+  return `<div class="mock-player">${v?.thumbUrl ? `<img src="${esc(v.thumbUrl)}" alt="">` : ''}<div class="mock-bar"><i></i></div><div class="mock-ctl"><svg width="24" height="24" viewBox="0 0 24 24"><path d="M7 5v14h4V5zm6 0v14h4V5z"/></svg><span>0:42 / ${esc(len)}</span></div></div>`;
+}
+function watching(v) {
+  if (!v) return '<div class="mock-w"><h2>The video being watched</h2></div>';
+  return `<div class="mock-w"><h2>${esc(v.title || '')}</h2><div class="mock-w-row">${vAvatar(v, 40)}<div class="mock-w-by"><b>${channelLine(v)}</b></div><span class="mock-pill mock-sub-btn">Subscribe</span><span class="mock-w-acts"><span class="mock-pill">${ico('like')}Like</span><span class="mock-pill">${ico('share')}Share</span><span class="mock-pill">${ico('save')}Save</span></span></div>` +
+    `<div class="mock-w-desc"><b>${esc(v.stats || '')}</b>${v.description ? `<p>${esc(v.description)}</p>` : ''}</div></div>`;
+}
+function channelHead(o) {
+  const c = o.channel || {}, n = o.videos.length + 1;
+  return `${c.bannerUrl ? `<img class="mock-banner" src="${esc(c.bannerUrl)}" alt="">` : ''}<div class="mock-ch">${me(o, { desktop: 160, tablet: 160, phone: 72, tv: 150 }[o.device])}<div><h1><span>${esc(c.name || 'Your channel')}</span></h1><p>${c.handle ? `<b>${esc(c.handle)}</b> · ` : ''}${n} video${n === 1 ? '' : 's'}</p><span class="mock-pill mock-sub-btn">Subscribe</span></div></div>` +
+    '<div class="mock-tabs"><span>Home</span><span class="on">Videos</span><span>Shorts</span><span>Playlists</span><span>Posts</span></div>' + (o.device === 'tv' ? '' : chips(['Latest', 'Popular', 'Oldest']));
 }
 function screen(o, ctx) {
-  const profile = o.surface === 'channel';
-  const mode = o.surface === 'watch' ? 'ccard' : o.surface === 'search' ? 'srow'
-    : o.device === 'tv' ? 'tcard' : o.device === 'phone' ? 'pcard' : 'rich';
-  const cards = withDraft(o.videos, o.draft, profile ? 1 : o.slot).map(v => card(v, ctx, mode));
-  const heading = profile ? o.channel?.name || 'Project profile' : o.videos.length ? 'Project library' : 'Project preview';
-  const banner = profile && o.channel?.bannerUrl ? '<img class="mock-banner" src="' + esc(o.channel.bannerUrl) + '" alt="">' : '';
-  const handle = profile && o.channel?.handle ? '<small>' + esc(o.channel.handle) + '</small>' : '';
-  return '<div class="mock-scroll">' + banner + '<div class="mock-heading">' + esc(heading) + handle +
-    '</div><div class="mock-list mock-list-' + mode + (cards.length === 1 ? ' mock-only' : '') + '">' + cards.join('') + '</div></div>';
+  const { device: d, surface: at } = o, watch = at === 'watch', small = d === 'phone';
+  const list = withDraft(watch ? o.videos.slice(1) : o.videos, o.draft, at === 'channel' ? 1 : o.slot);
+  const style = d === 'tv' ? 'tcard' : d === 'phone' ? 'pcard' : at === 'search' ? 'srow' : watch ? 'ccard' : at === 'channel' ? 'own' : 'rich';
+  const feed = cards(list, ctx, style), scroll = (html) => `<div class="mock-scroll">${html}</div>`, busy = o.busy ? '<div class="mock-busy"></div>' : '';
+  if (d === 'tv') {
+    const rail = '<div class="mock-rail">' + [['search', 'search'], ['home', 'home'], ['shorts'], ['subs'], ['you', 'channel']].map(([i, go]) => `<span class="${go === at ? 'on' : ''}"${go ? ` data-go="${go}"` : ''}>${ico(i, 40)}</span>`).join('') + '</div>';
+    if (watch) return busy + player(o.videos[0]) + scroll(`<div class="mock-tv-now"><h2>${esc(o.videos[0]?.title || '')}</h2><p>${o.videos[0] ? [channelLine(o.videos[0]), esc(o.videos[0].stats || '')].filter(Boolean).join(' · ') : ''}</p></div><h4>Suggested</h4>${feed}`);
+    return busy + `<div class="mock-body">${rail}${scroll(at === 'channel' ? channelHead(o) + feed : `<div class="mock-tv-top">${at === 'search' ? searchBar(o) : chips(HOME_CHIPS.slice(0, 7))}${logo}</div><h4>${at === 'search' ? 'Results' : 'Recommended'}</h4>${feed}`)}</div>`;
+  }
+  if (small) {
+    const top = '<div class="mock-status"><b>9:41</b><i class="mock-island"></i><svg width="66" height="14" viewBox="0 0 66 14" aria-hidden="true"><path d="M0 9h3v4H0zM5 7h3v6H5zM10 4h3v9h-3zM15 1h3v12h-3zM31 3.200a9 9 0 0 1 6.300 2.600l1.300-1.400a11 11 0 0 0-15.200 0l1.300 1.400A9 9 0 0 1 31 3.200m0 3.900c1.300 0 2.600.5 3.500 1.400l1.400-1.400a7 7 0 0 0-9.800 0l1.400 1.400c.9-.9 2.200-1.400 3.500-1.400M31 13l2-2.300a3 3 0 0 0-4 0zM44 3a2 2 0 0 1 2-2h15a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H46a2 2 0 0 1-2-2zM64 5h1.500v4H64z"/></svg></div>';
+    const page = watch ? watching(o.videos[0]) + chips(['All', 'From this channel', 'Related', 'For you']) + feed : at === 'channel' ? channelHead(o) + feed : chips(at === 'search' ? SEARCH_CHIPS : HOME_CHIPS) + feed;
+    return top + (watch ? player(o.videos[0]) : appBar(o)) + busy + scroll(page) + (watch ? '' : tabBar(o)) + '<div class="mock-homebar"></div>';
+  }
+  if (watch) return masthead(o) + busy + scroll(`<div class="mock-watch"><div>${player(o.videos[0])}${watching(o.videos[0])}</div><div>${chips(['All', 'From this channel', 'Related'])}${feed}</div></div>`);
+  const page = at === 'channel' ? `<div class="mock-chpage">${channelHead(o)}${feed}</div>` : at === 'search' ? `<div class="mock-results"><div class="mock-filter">${chips(SEARCH_CHIPS)}<span class="mock-fbtn">Filters${ico('filter')}</span></div>${feed}</div>` : chips(HOME_CHIPS) + feed;
+  return masthead(o) + busy + `<div class="mock-body">${guide(o)}${miniGuide(o)}${scroll(page)}</div>`;
+}
+/** How youtube.com arranges itself at a window width, as measured there: videos per row, and the full menu, its icons only, or none. */
+function arrange(el, w) {
+  const menu = w >= 1313 ? 240 : w >= 792 ? 72 : 0, room = w - menu;
+  el.dataset.menu = menu === 240 ? 'full' : menu ? 'icons' : 'none';
+  el.style.setProperty('--mock-cols', w >= 1850 ? 4 : w >= 960 ? 3 : 2);
+  el.style.setProperty('--mock-head', (room >= 1324 ? 1284 : room >= 1080 ? 1070 : room - 48) + 'px');
+  el.classList.toggle('mock-narrow', w < 1000);
 }
 
 function normalize(o) {
   const device = DEVICES[o.device] ? o.device : 'desktop';
   const surface = SURFACES[o.surface] ? o.surface : 'home';
-  const theme = (o.theme === 'light' ? 'light' : 'dark');
+  const theme = (o.theme === 'light' && device !== 'tv' ? 'light' : 'dark');   // YouTube on a TV is always dark
   const draft = o.draft ? { ...o.draft, isDraft: true } : null;
   return { ...o, device, surface, theme, draft, videos: o.videos || [], e: effectsOf(o.effects) };
 }
 
+const screenWidth = () => window.screen?.availWidth || 1920;
 export function renderPreview(host, opts = {}) {
   const id = 'mockf' + (++uid);
   const el = document.createElement('div');
@@ -126,9 +219,23 @@ export function renderPreview(host, opts = {}) {
   let ro = null;
   let raf = 0;
 
+  /** Desktop follows Launchpad's window like a browser window: as wide as the display it is a full 1920 page, and narrower it rearranges as YouTube does. */
+  function pageSize(page) {
+    const device = el.dataset.device;
+    if (!page || (device !== 'desktop' && device !== 'tablet')) return;
+    let { w, h } = DEVICES[device];
+    const hw = host.clientWidth, hh = host.clientHeight;
+    if (device === 'desktop' && cur.scale === 'contain' && hw > 0 && hh > 120) {
+      w = Math.round(Math.max(700, Math.min(1920, 1920 * hw / Math.max(600, screenWidth() - 60))));
+      h = Math.round(Math.max(500, Math.min(1400, (hh - 2) * w / hw)));
+    }
+    page.style.width = w + 'px'; page.style.height = h + 'px';
+    arrange(page, w);
+  }
   function fit() {
     const dev = el.firstElementChild;
     if (!dev) return;
+    pageSize(dev.querySelector('.mock-screen'));
     const w = dev.offsetWidth, h = dev.offsetHeight;
     let s = cur.scale;
     if (s === 'contain') {
@@ -201,8 +308,16 @@ export function renderPreview(host, opts = {}) {
   });
   el.addEventListener('dragstart', (ev) => { if (ev.target.closest?.('.mock-card')) ev.preventDefault(); });
 
+  el.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    const q = ev.target.querySelector('input').value.trim();
+    if (q && !cur.busy) cur.onSearch?.(q);
+  });
+  el.addEventListener('click', (ev) => { const go = ev.target.closest?.('[data-go]')?.dataset.go; if (go && go !== cur.surface) cur.onSurface?.(go); });
+
   function render() {
     if (drag) dragEnd(null, true);
+    const box = el.querySelector('.mock-search input'), typed = box && box.value !== box.defaultValue ? box.value : null, caret = box && document.activeElement === box ? box.selectionStart : null;
     const o = normalize(cur);
     const D = DEVICES[o.device];
     const key = o.device + '/' + o.surface;
@@ -214,10 +329,13 @@ export function renderPreview(host, opts = {}) {
     el.dataset.device = o.device;
     const fcss = filterCss(id, o.e);
     el.innerHTML = `<div class="mock-device mock-dev-${o.device} mock-s-${o.surface}">${filterDefs(id, o.e)}<div class="mock-screen" style="width:${D.w}px;height:${D.h}px${fcss ? ';filter:' + fcss : ''}">${body}</div></div>`;
+    const field = el.querySelector('.mock-search input');
+    if (field && typed != null) field.value = typed;
+    if (field && caret != null) { field.focus({ preventScroll: true }); field.setSelectionRange(caret, caret); }
     const sc = el.querySelector('.mock-scroll');
     if (sc) {
       if (keep != null) sc.scrollTop = keep;
-      else if (o.device === 'tv' && o.surface !== 'watch') {
+      else if (o.device === 'tv') {
         const f = sc.querySelector('.mock-draft');
         if (f && f.offsetTop + f.offsetHeight > sc.clientHeight - 40) sc.scrollTop = Math.max(0, f.offsetTop - 140);
       }

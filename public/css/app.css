@@ -197,8 +197,8 @@ button.chip { cursor: pointer; } button.chip:hover { border-color: var(--accent)
 .title-pick { width: 240px; padding: 5px 8px; } .slot { width: 62px !important; padding: 5px 8px !important; }
 .preview-note { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; background: var(--panel); border: 1px solid var(--line); border-radius: 9px; padding: 8px 12px; font-size: 13px; } .preview-note .icon { color: var(--ok); } .preview-note.warn { border-color: #f2b84b66; } .preview-note.warn > .icon { color: var(--warn); }
 .stage { display: flex; justify-content: center; align-items: flex-start; padding: 6px 0 30px; min-height: 420px; overflow-x: auto; }
-.device-host { width: 100%; display: flex; justify-content: center; } .device-host.phone { max-width: 420px; } .device-host.tablet { max-width: 860px; }
-.stage.all { display: grid; grid-template: "desktop tablet phone" auto "tv tablet phone" 1fr / 1.6fr 1fr .62fr; gap: 18px 22px; align-items: start; justify-items: center; }
+.device-host { width: 100%; display: flex; justify-content: center; } .device-host.phone { max-width: 420px; } .device-host.tablet { max-width: 1240px; }
+.stage.all { display: grid; grid-template: "desktop desktop phone" auto "tv tablet phone" 1fr / 1.2fr 1fr .62fr; gap: 18px 22px; align-items: start; justify-items: center; }
 .device-cell { margin: 0; width: 100%; display: flex; flex-direction: column-reverse; align-items: center; gap: 8px; }
 .device-cell.desktop { grid-area: desktop; } .device-cell.tv { grid-area: tv; } .device-cell.tablet { grid-area: tablet; } .device-cell.phone { grid-area: phone; }
 @media (max-width: 1100px) { .stage.all { grid-template: "desktop desktop" "tv tv" "tablet phone" / 1.6fr 1fr; } }
@@ -318,7 +318,7 @@ button.chip { cursor: pointer; } button.chip:hover { border-color: var(--accent)
 .pv-bar .title-pick { width: 165px; padding: 4px 6px; font-size: 12.5px; }
 .pv-stage { flex: 1 1 auto; min-height: 0; overflow: auto; display: flex; justify-content: center; align-items: flex-start; padding: 12px; background: var(--stage); }
 .pv-stage.contain { overflow: hidden; } .pv-stage.contain .device-host { height: 100%; max-width: none; align-items: center; }
-.pv-stage.all { display: grid; grid-template: "desktop tablet phone" auto "tv tablet phone" 1fr / 1.6fr 1fr .62fr; gap: 18px 22px; align-items: start; justify-items: center; }
+.pv-stage.all { display: grid; grid-template: "desktop desktop phone" auto "tv tablet phone" 1fr / 1.2fr 1fr .62fr; gap: 18px 22px; align-items: start; justify-items: center; }
 .pv-status { flex: none; display: flex; align-items: center; gap: 4px 14px; flex-wrap: wrap; padding: 4px 12px; font-size: 12px; color: var(--muted); background: var(--panel); border-top: 1px solid var(--line); min-height: 28px; }
 .pv-status > .icon { color: var(--ok); flex: none; } .pv-status.warn > .icon { color: var(--warn); } .pv-status b { color: var(--text); font-weight: 600; }
 .pv-what { flex: 1 1 280px; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
