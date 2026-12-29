@@ -4,7 +4,7 @@ import { videoFormat, thumbRatio } from '/shared/format.mjs';
 import { S, api, attempt, act, subscribe, refreshApp, openProject, closeProject, patch, saveState, connectLive, channelOf, flushSave, reloadLocalVideos, setTheme } from './state.js';
 import { STEPS, renderStep, softUpdate, toggleFocus } from './steps.js';
 import { restartApp, reloadPage, aboutDialog, quitApp } from './appmenu.js';
-import { menuBar, item } from './menubar.js';
+import { menuBar, item, nativeMenus, serveNativeMenus } from './menubar.js';
 import { projectTransfers } from './transfer.js';
 import { scriptUndo } from './script.js';
 import { editorPage } from './editor.js';
@@ -91,7 +91,7 @@ function renderTop() {
   const who = [...new Set(agents.map((a) => a.name))].join(', ');
   const open = S.app.projects.reduce((n, x) => n + x.openRequests, 0) + (S.app.mcp.editRequestsOutside || 0);   // notes waiting for the AI count too (their video's project, else here)
   // Keep the command bar and its focus intact across background app refreshes.
-  if (!commands.isConnected) $top.prepend(commands);
+  if (!nativeMenus && !commands.isConnected) $top.prepend(commands);
   const previous = $top.querySelector('.top-context');
   const context = h('div.top-context',
     p && projectNavigation(),
@@ -198,7 +198,7 @@ const transfer = projectTransfers(activeEditor, () => {
   if (activeEditor()) mount($main);
   renderAll();
 });
-const commands = menuBar({
+const menus = {
   Launchpad: () => [
     item('About Launchpad', aboutDialog),
     null, item('Settings…', settings), item('Restart Launchpad', () => restartApp()),
@@ -273,7 +273,9 @@ const commands = menuBar({
     item('Keyboard Shortcuts', activeEditor()?.commands().shortcuts || shellShortcuts),
     null, item('About Launchpad', aboutDialog),
   ],
-});
+};
+const commands = menuBar(menus);
+if (nativeMenus) serveNativeMenus(menus, () => $top.querySelector('.current-project') || $top.querySelector('.top-context > *') || $top);
 
 function gettingStarted() {
   dialog({ title: 'Getting Started' },
@@ -290,8 +292,7 @@ function shellShortcuts() {
   dialog({ title: 'Keyboard Shortcuts' },
     h('p', 'Save project  ·  ' + shortcut('Ctrl+S')),
     h('p', 'Save a copy  ·  ' + shortcut('Ctrl+Shift+S')),
-    h('p', 'Focus the menu bar  ·  F10'),
-    h('p', 'Move between menus  ·  ← →'),
+    !nativeMenus && [h('p', 'Focus the menu bar  ·  F10'), h('p', 'Move between menus  ·  ← →')],
     h('p', 'Choose a command  ·  ↑ ↓ and Enter'),
     h('p', 'Close a menu  ·  Esc'),
     h('p.muted', 'Open a timeline for editing shortcuts. In Edit mode, press ? to see them.'));
@@ -300,7 +301,7 @@ function shellShortcuts() {
 
 document.addEventListener('keydown', e => {
   if (e.defaultPrevented || document.querySelector('.backdrop')) return;
-  if (e.key === 'F10' && !e.shiftKey && !document.querySelector('.popover') && !document.body.classList.contains('focus')) {
+  if (!nativeMenus && e.key === 'F10' && !e.shiftKey && !document.querySelector('.popover') && !document.body.classList.contains('focus')) {
     e.preventDefault(); commands.querySelector('.brand').focus(); return;
   }
   if (!S.project || activeFiles()) return;

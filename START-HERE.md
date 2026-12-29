@@ -28,7 +28,7 @@ The Mac app has its own window. On Windows and Linux, Chrome, Chromium, Edge or 
 
 ## Menus and shortcuts
 
-Use the menus inside the window. On Mac the menu bar at the top of the screen has only Edit, View and Window commands. Click **Idea**, **Script**, **Video**, **Title & thumbnail**, **Preview**, **Details** or **Publish** in the top row. In a smaller window, click the current step for the list. **View → All Projects** returns to Home. Choose **Launchpad** for Settings, Restart and Quit. **File** opens and saves projects. **Edit** acts on the current project or timeline. **View** switches editor modes and themes. **Help** includes keyboard shortcuts.
+Use the menus at the top of the window. In the Mac app they are in the menu bar at the top of the screen. Click **Idea**, **Script**, **Video**, **Title & thumbnail**, **Preview**, **Details** or **Publish** in the top row. In a smaller window, click the current step for the list. **View → All Projects** returns to Home. Choose **Launchpad** for Settings, Restart and Quit. **File** opens and saves projects. **Edit** acts on the current project or timeline. **View** switches editor modes and themes. **Help** includes keyboard shortcuts.
 
 Use **⌘S** to save, **⇧⌘S** to save a copy and, in Edit mode, **⌘Z** and **⇧⌘Z** to undo and redo. On Mac and Windows, **Browse** in Export lets you choose the destination MP4. You can also type the folder and filename.
 

@@ -532,6 +532,7 @@ button.sc-who { cursor: pointer; } button.sc-who:hover { background: color-mix(i
 .command-menu .menu-item:focus kbd { color: var(--text); }
 .top-context { flex: 1; gap: 8px; min-width: 0; padding-left: 14px; border-left: 1px solid var(--line-2); }
 .top .current-project { font-weight: 600; max-width: clamp(120px, 13vw, 240px); }
+.top-context:first-child { padding-left: 0; border-left: 0; }   /* the Mac app: the menus are at the top of the screen */
 .project-nav { container-type: inline-size; flex: 1 1 auto; min-width: 0; }
 .step-tabs { display: flex; align-items: center; gap: 2px; }
 .project-tab, .step-picker {

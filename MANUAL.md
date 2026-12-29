@@ -19,7 +19,7 @@ Try a short sequence with two recordings, a wide shot followed by a close-up.
 
 Use **View → All Projects** to see your library. Click a project card to open its video, or use **File → Open Project…** to switch projects. **View → All Timelines** also lists timelines outside the project grid.
 
-Use the tabs across the top in any order. In a narrow window, click the current step to see the list. On Mac, use the menus inside the Launchpad window.
+Use the tabs across the top in any order. In a narrow window, click the current step to see the list. In the Mac app, the menus are in the menu bar at the top of the screen.
 
 | View | What you can do |
 | --- | --- |
@@ -89,7 +89,7 @@ Compare the answer with playback. To request edits through the **Ask AI** queue,
 
 1. In **Video**, save your timeline and choose **File → Export Video…**.
 2. Set **File name** and **Save in**. **Browse…** opens a file picker on Windows and Mac. Check the full path, frame size and frame rate.
-3. Choose **Export**. If prompted, check the path before choosing **Confirm destination**. For an existing file, **Archive and export** keeps the previous file alongside the new one. You can also choose a different name.
+3. Choose **Export**. A project with its own scripts for titles, subtitles or graphics asks once whether you trust it, here or when it opens; until then those graphics stay hidden. If prompted, check the path before choosing **Confirm destination**. For an existing file, **Archive and export** keeps the previous file alongside the new one. You can also choose a different name.
 4. Keep Launchpad running until export finishes. Play the MP4 in another player to check the picture, sound and ending.
 
 ## Back up or move a project
@@ -106,5 +106,6 @@ The ZIP carries the current script, project details, thumbnails, saved timeline,
 
 - **Missing clips** — Choose **File → Link Media…**. Use **Locate Folder…** where available to match original filenames or **Locate…** beside one item for a renamed file. Launchpad copies matches into the transferred project. **Leave Offline** lets you continue and relink later. **Export with Offline Media** keeps references to missing files. You still need the originals.
 - **Projects missing after an update** — Choose **View → All Projects → Library location**. Check the active folder and your operating system account. Windows normally uses `%LOCALAPPDATA%\Launchpad`, Mac uses `~/Library/Application Support/Launchpad` and Linux uses `$XDG_DATA_HOME/launchpad` or `~/.local/share/launchpad`. A custom `LAUNCHPAD_DATA` setting selects a different library.
+- **Project from another computer** — Add the folder or drive that holds the project and its media in **Settings → Workspace**. Launchpad finds paths such as `D:/Media/clip.mp4` inside it, and media the project keeps under the same path in a sibling folder. Clips outside the workspace folders stay offline.
 - **Linked project will not open** — Reconnect its drive and check the original folder in **Settings → Workspace**. Reapprove it only if you trust it.
 - **Import or export fails** — Check free space, then verify Node.js 22.12 or newer, FFmpeg and ffprobe. Standalone MP4 export also needs Chrome or Edge with hardware acceleration and H.264 encoding, except in the Mac app, which exports with the system's own engine. Restart Launchpad after installing tools. See [Installation and first launch](START-HERE.md).

@@ -8,6 +8,8 @@
 // switch matrix mid-way). The frames carry colorSpace bt709 / limited and the mp4 is tagged bt709 / tv. --canvas-frames = hand the canvas to the encoder instead (diagnosis): the tags then
 // follow what the encoder reports, BT.709 or BT.601 SDR, and a change of matrix mid-stream aborts.
 // Launchpad provides the browser, cache folder, mixed audio and output path.
+// --parts <n>: draw n stretches at the same time, each in its own process, and join their streams without encoding again. WebKit draws one frame at a time and spends most of it waiting for
+// copies to and from the GPU, so one page leaves most of a Mac idle: with WebKit several parts are the default. Stretches meet on the two-second key frame grid of a whole export.
 'use strict';
 const fs = require('fs'), path = require('path'), { spawn, spawnSync } = require('child_process'), { performance } = require('perf_hooks');
 const appArg = process.argv.indexOf('--app');
@@ -37,7 +39,8 @@ const JOB = path.join(SCRATCH, slug + '-' + new Date().toISOString().replace(/[-
 if (!AUDIO || !fs.existsSync(AUDIO)) die('narration wav not found: ' + AUDIO);
 const logf = path.join(JOB, 'export.log'), log = (m) => { console.log(m); fs.appendFileSync(logf, new Date().toISOString() + ' ' + m + '\n'); };
 // progress for Launchpad's Export card and anything else that watches: JOB/progress.json and, beside the player config, animation/.export-progress.json (the last result stays there). Not written when export-parallel runs this as one of its parts: it writes the whole export's.
-const T0 = Date.now(), PART = !!process.env.CP_EXPORT_PART;
+const T0 = Date.now(), PART = !!process.env.CP_EXPORT_PART, STREAM = PART ? flag('--stream') : null; // --stream: a part writes its bare H.264 there; the parent adds the sound
+if (PART && process.connected) { process.on('disconnect', () => { cleanup().finally(() => process.exit(1)); setTimeout(() => process.exit(1), 4000).unref(); }); process.channel.unref(); } // cancelled: no part outlives the export
 const wp = (o) => { if (PART) return; try { const s = JSON.stringify(Object.assign({ pid: process.pid, started_at: new Date(T0).toISOString(), total: FRAMES, video_s: FRAMES / fps, fps_video: fps, out: OUT, job: JOB, updated_at: new Date().toISOString() }, o)); fs.writeFileSync(path.join(APP, '.export-progress.json'), s); if (fs.existsSync(JOB)) fs.writeFileSync(path.join(JOB, 'progress.json'), s); } /* the video's file first: the job folder is gone after a good join */ catch (e) { /* progress is a courtesy */ } };
 let lastWp = 0; wp({ phase: 'starting', done: 0 });
 
@@ -73,14 +76,77 @@ async function ensureCut(id) { // called by the page when a footage cut first ne
 
 // ---- main ----
 let browser, server, mux;
+const GOP = fps * 2, os = require('node:os');
+function partCount() {
+  if (PART || args.includes('--canvas-frames')) return 1;
+  const asked = +(flag('--parts') || process.env.LP_EXPORT_PARTS || 0);
+  const auto = /webkit-driver/.test(PUPPETEER) ? Math.min(4, Math.floor(os.cpus().length / 3), Math.floor(os.totalmem() / 4e9)) : 1;
+  return Math.max(1, Math.min(8, Math.round(asked || auto), Math.floor(FRAMES / (GOP * 5)))); // a part is worth its start-up time from about ten seconds
+}
+async function renderParts(n) {
+  // Two stretches per worker: a slow stretch does not leave the others waiting at the end.
+  const want = Math.min(n * 2, Math.floor(FRAMES / (GOP * 5))), size = Math.ceil(FRAMES / want / GOP) * GOP, list = [];
+  for (let a = FIRST; a < END; a += size) list.push({ i: list.length, first: a, end: Math.min(END, a + size), done: 0, file: path.join(JOB, 'part-' + list.length + '.h264') });
+  log('drawing ' + list.length + ' stretches, ' + n + ' at a time');
+  const live = new Set(); let failed = null, next = 0;
+  const show = () => { const done = list.reduce((s, p) => s + p.done, 0), el = (Date.now() - T0) / 1000, f = done / el;
+    log('frame ' + (FIRST + done - 1) + '  ' + f.toFixed(1) + ' fps  ' + Math.round((FRAMES - done) / Math.max(0.01, f)) + ' s left');
+    wp({ phase: 'render', done, fps: +f.toFixed(1), elapsed_s: Math.round(el), left_s: Math.round((FRAMES - done) / Math.max(0.01, f)) }); };
+  const one = (p) => new Promise((resolve, reject) => {
+    const a = [__filename, ...(appArg > 1 ? ['--app', APP] : []), '--from', String(p.first / fps), '--to', String(p.end / fps), '--bitrate', String(BITRATE / 1e6), '--out', path.join(JOB, 'part-' + p.i + '.mp4'), '--stream', p.file, '--no-audio-render'];
+    const c = spawn(process.execPath, a, { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true, env: Object.assign({}, process.env, { CP_EXPORT_PART: String(p.i + 1), LP_RENDER_CACHE: path.join(JOB, 'work-' + p.i) }) });
+    let rest = '', err = ''; live.add(c);
+    c.stdout.on('data', (d) => { const l = (rest + d).split('\n'); rest = l.pop(); for (const x of l) { const m = /^frame (\d+) /.exec(x); if (m) { p.done = +m[1] - p.first + 1; show(); } else fs.appendFileSync(logf, '[part ' + (p.i + 1) + '] ' + x + '\n'); } });
+    c.stderr.on('data', (d) => { err = (err + d).slice(-2000); });
+    c.on('error', (e) => { live.delete(c); reject(e); });
+    c.on('close', (code) => { live.delete(c); if (code) return reject(new Error('part ' + (p.i + 1) + ': ' + (err.trim().split('\n').find((x) => /export/.test(x)) || err.trim() || 'ended with ' + code).slice(0, 600))); p.done = p.end - p.first; show(); resolve(); });
+  });
+  const worker = async () => { while (!failed && next < list.length) { try { await one(list[next++]); } catch (e) { if (!failed) { failed = e; for (const c of live) if (c.connected) c.disconnect(); } } } };
+  await Promise.all(Array.from({ length: n }, worker));
+  if (failed) throw failed;
+  wp({ phase: 'join', done: FRAMES });
+  return list.map((p) => p.file);
+}
 const cleanup = async () => { try { if (browser) await browser.close(); } catch (e) { /* ignore */ } try { if (server) server.kill(); } catch (e) { /* ignore */ } try { if (mux) mux.kill(); } catch (e) { /* ignore */ } };
+async function finishFile(secs, frames, encoder) {
+  const pr = spawnSync(FFMPEG.replace(/ffmpeg(\.exe)?$/i, 'ffprobe'), ['-v', 'error', '-count_packets', '-show_entries', 'stream=codec_name,codec_type,width,height,r_frame_rate,nb_read_packets,duration', '-of', 'compact=p=0', OUT], { encoding: 'utf8' });
+  log('done: ' + OUT + '  (' + (fs.statSync(OUT).size / 1e6).toFixed(1) + ' MB, ' + frames + ' frames in ' + secs.toFixed(1) + ' s = ' + (frames / secs).toFixed(1) + ' fps, encoder ' + encoder + ')');
+  { const n = /codec_type=video.*nb_read_packets=(\d+)/.exec(pr.stdout || ''); if (n && +n[1] !== frames) throw new Error('the file has ' + n[1] + ' frames, expected ' + frames); }
+  log((pr.stdout || '').trim().replace(/\n/g, '\n  '));
+  { const el = (Date.now() - T0) / 1000; wp({ phase: 'done', done: FRAMES, elapsed_s: Math.round(el), fps: +(FRAMES / el).toFixed(1), left_s: 0, ended_at: new Date().toISOString(), bytes: fs.statSync(OUT).size }); }
+  await cleanup(); if (!args.includes('--keep')) fs.rmSync(JOB, { recursive: true, force: true });
+}
+// A cancel ends this process only (not on Windows, where the whole tree goes): close the page, the server and the muxer with it, or they hold the unfinished file.
+if (process.platform !== 'win32') process.once('SIGTERM', () => { try { if (mux) mux.kill('SIGKILL'); } catch (e) { /* gone */ } cleanup().finally(() => process.exit(143)); setTimeout(() => process.exit(143), 4000).unref(); });
 (async () => {
-  const puppeteer = require(PUPPETEER);
   log('export ' + path.basename(V) + ': frames ' + FIRST + '-' + END + ' of ' + TOTAL + ' (' + W + 'x' + H + ' @' + fps + ') -> ' + OUT);
+  const YUV = !args.includes('--canvas-frames');
+  // ffmpeg: the hardware H.264 stream is copied (no re-encode) with the narration master; timestamps are frame numbers. It starts with the FIRST encoded chunk, so the colour tags
+  // are what the encoder reports (colorSpace of the first decoderConfig), not an assumption: an unset field is BT.709 (the HD default); full range -> -color_range pc.
+  // Our own I420 frames are BT.709 limited range whatever the encoder writes into the stream about them (WebKit's marks every
+  // stream full range and leaves the samples as given): the stream is made to say what the file's tags say.
+  const OWN_FRAMES = 'h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1';
+  const afrom = FIRST / fps; let muxDone, pipeErr, mErr = '', tagInfo = null;
+  function startMux(range, tags) {
+    const mArgs = ['-hide_banner', '-nostdin', '-n', '-loglevel', 'warning', '-fflags', '+genpts', '-r', String(fps), '-f', 'h264', '-i', 'pipe:0', '-ss', String(afrom), '-t', String(FRAMES / fps), '-i', AUDIO,
+      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-bsf:v', (YUV ? OWN_FRAMES + ',' : '') + 'setts=pts=N/(' + fps + '*TB):dts=N/(' + fps + '*TB):duration=1/(' + fps + '*TB)', '-video_track_timescale', String(fps * 1000), '-c:a', 'aac', '-b:a', '192k',
+      '-colorspace', tags.m, '-color_primaries', tags.p, '-color_trc', tags.tr, '-color_range', range, '-t', String(FRAMES / fps), '-movflags', '+faststart', OUT];
+    mux = spawn(FFMPEG, mArgs, { stdio: ['pipe', 'ignore', 'pipe'] }); mux.stderr.on('data', (d) => { mErr += d; });
+    muxDone = new Promise((res, rej) => { mux.on('error', rej); mux.on('close', (c) => (c ? rej(new Error('ffmpeg mux exited ' + c + ': ' + mErr.slice(-500))) : res())); });
+    mux.stdin.on('error', (e) => { pipeErr = e; });
+  }
+  const PARTS = partCount();
+  if (PARTS > 1) {
+    const t0 = performance.now(), files = await renderParts(PARTS), { once } = require('node:events');
+    startMux('tv', { m: 'bt709', p: 'bt709', tr: 'bt709' });
+    for (const f of files) for await (const b of fs.createReadStream(f, { highWaterMark: 1 << 20 })) { if (pipeErr) throw pipeErr; if (!mux.stdin.write(b)) await Promise.race([once(mux.stdin, 'drain'), muxDone]); }
+    mux.stdin.end(); await muxDone; mux = null;
+    return finishFile((performance.now() - t0) / 1000, FRAMES, 'VideoToolbox (WebKit), ' + PARTS + ' parts');
+  }
   // the player's own server on a free port, plus the decoded frames at __frames/
   server = spawn(process.execPath, [path.join(APP, 'scripts', 'serve.cjs'), '--port', '0'], { env: Object.assign({}, process.env, { CP_FRAMES_DIR: FR }), stdio: ['ignore', 'pipe', 'inherit'] });
   const url = await new Promise((res, rej) => { let b = ''; const to = setTimeout(() => rej(new Error('server did not start')), 8000); server.stdout.on('data', (d) => { b += d; const m = /(http:\/\/localhost:\d+\/\S+index\.html)/.exec(b); if (m) { clearTimeout(to); res(m[1]); } }); server.on('exit', (c) => rej(new Error('server exited ' + c))); });
-  browser = await puppeteer.launch({ executablePath: CHROME, headless: /chrome-headless-shell/i.test(CHROME) ? 'shell' : true, userDataDir: path.join(JOB, 'profile'), protocolTimeout: 3600000, args: ['--enable-gpu', ...(process.platform==='win32'?['--use-gl=angle','--use-angle=d3d11']:[]), '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--autoplay-policy=no-user-gesture-required'] });
+  browser = await require(PUPPETEER).launch({ executablePath: CHROME, headless: /chrome-headless-shell/i.test(CHROME) ? 'shell' : true, userDataDir: path.join(JOB, 'profile'), protocolTimeout: 3600000, args: ['--enable-gpu', ...(process.platform==='win32'?['--use-gl=angle','--use-angle=d3d11']:[]), '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--autoplay-policy=no-user-gesture-required'] });
   const s0 = await browser.target().createCDPSession(), { gpu } = await s0.send('SystemInfo.getInfo'); await s0.detach();
   if (gpu.featureStatus['2d_canvas'] !== 'enabled' || gpu.featureStatus.video_encode !== 'enabled' || /swiftshader|software|basic render/i.test(gpu.auxAttributes.glRenderer)) throw new Error('hardware drawing and encoding required (GPU: ' + gpu.auxAttributes.glRenderer + '); no software fallback');
   log('GPU ' + gpu.auxAttributes.glRenderer);
@@ -97,27 +163,13 @@ const cleanup = async () => { try { if (browser) await browser.close(); } catch 
   log(cuts.length + ' footage clip(s) in range');
   if (dims.w !== W || dims.h !== H || dims.fps !== fps || Math.abs(dims.dur - DUR) > 0.01) throw new Error('page and plan disagree: ' + JSON.stringify(dims) + ' vs ' + JSON.stringify({ W, H, fps, DUR }));
 
-  // ffmpeg: the hardware H.264 stream is copied (no re-encode) with the narration master; timestamps are frame numbers. It starts with the FIRST encoded chunk, so the colour tags
-  // are what the encoder reports (colorSpace of the first decoderConfig), not an assumption: an unset field is BT.709 (the HD default); full range -> -color_range pc.
-  // Our own I420 frames are BT.709 limited range whatever the encoder writes into the stream about them (WebKit's marks every
-  // stream full range and leaves the samples as given): the stream is made to say what the file's tags say.
-  const OWN_FRAMES = 'h264_metadata=video_full_range_flag=0:colour_primaries=1:transfer_characteristics=1:matrix_coefficients=1';
-  const afrom = FIRST / fps; let muxDone, pipeErr, mErr = '', tagInfo = null;
-  function startMux(range, tags) {
-    const mArgs = ['-hide_banner', '-nostdin', '-n', '-loglevel', 'warning', '-fflags', '+genpts', '-r', String(fps), '-f', 'h264', '-i', 'pipe:0', '-ss', String(afrom), '-t', String(FRAMES / fps), '-i', AUDIO,
-      '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', '-bsf:v', (YUV ? OWN_FRAMES + ',' : '') + 'setts=pts=N/(' + fps + '*TB):dts=N/(' + fps + '*TB):duration=1/(' + fps + '*TB)', '-video_track_timescale', String(fps * 1000), '-c:a', 'aac', '-b:a', '192k',
-      '-colorspace', tags.m, '-color_primaries', tags.p, '-color_trc', tags.tr, '-color_range', range, '-t', String(FRAMES / fps), '-movflags', '+faststart', OUT];
-    mux = spawn(FFMPEG, mArgs, { stdio: ['pipe', 'ignore', 'pipe'] }); mux.stderr.on('data', (d) => { mErr += d; });
-    muxDone = new Promise((res, rej) => { mux.on('error', rej); mux.on('close', (c) => (c ? rej(new Error('ffmpeg mux exited ' + c + ': ' + mErr.slice(-500))) : res())); });
-    mux.stdin.on('error', (e) => { pipeErr = e; });
-  }
   // The colour space the hardware encoder reports for its output (VideoColorSpace of decoderConfig, logged once per distinct value). With our own I420 BT.709 frames (the default) the file is
   // tagged bt709 / tv whatever is reported (the YUV passes through the encoder untouched). With --canvas-frames the tags are what the encoder reports: BT.709 or BT.601 (smpte170m / bt470bg)
   // SDR, unset fields = BT.709, full range -> pc; HDR or an unknown space aborts, and so does a change of matrix mid-stream. A software encoder is refused by the platform-encoder check below.
-  const YUV = !args.includes('--canvas-frames');
   const judge = (c) => { c = c || {}; const nz = (v, d) => (v == null ? d : v), m = nz(c.matrix, 'bt709'), p = nz(c.primaries, 'bt709'), tr = nz(c.transfer, 'bt709');
     return { ok: ['bt709', 'smpte170m', 'bt470bg'].includes(m) && ['bt709', 'smpte170m', 'bt470bg'].includes(p) && ['bt709', 'smpte170m', 'iec61966-2-1'].includes(tr), m, p, tr, full: c.fullRange === true, text: JSON.stringify(c) }; };
   const seenCs = new Set(); let chunks = 0, bytes = 0;
+  const stream = STREAM ? fs.createWriteStream(STREAM) : null; if (stream) stream.on('error', (e) => { pipeErr = e; });
   await page.exposeFunction('__cpChunk', async (b64, ts, csJson) => {
     if (ts !== Math.round(chunks * 1e6 / fps)) throw new Error('unexpected encoded frame timestamp ' + ts + ' (frame order changed)');
     if (csJson !== undefined) { // this chunk carries a decoderConfig
@@ -127,9 +179,9 @@ const cleanup = async () => { try { if (browser) await browser.close(); } catch 
         if (!mux) { tagInfo = j; startMux(j.full ? 'pc' : 'tv', j); } else if (j.m !== tagInfo.m || j.p !== tagInfo.p || j.tr !== tagInfo.tr || j.full !== tagInfo.full) throw new Error('the encoder changed its colour conversion mid-stream (' + tagInfo.text + ' -> ' + j.text + '; a CPU-backed canvas converts with BT.601): the file would be wrong; run without --canvas-frames');
       }
     }
-    if (!mux) startMux('tv', { m: 'bt709', p: 'bt709', tr: 'bt709' }); // our own BT.709 limited frames (or a first chunk without a decoderConfig: the HD default)
+    if (!mux && !stream) startMux('tv', { m: 'bt709', p: 'bt709', tr: 'bt709' }); // our own BT.709 limited frames (or a first chunk without a decoderConfig: the HD default)
     const buf = Buffer.from(b64, 'base64'); chunks++; bytes += buf.length; if (pipeErr) throw pipeErr;
-    if (!mux.stdin.write(buf)) await new Promise((r) => mux.stdin.once('drain', r));
+    const to = stream || mux.stdin; if (!to.write(buf)) await new Promise((r) => to.once('drain', r));
   });
   const t0 = performance.now();
   const enc = await page.createCDPSession(), encoders = new Map(); await enc.send('Media.enable');
@@ -139,7 +191,7 @@ const cleanup = async () => { try { if (browser) await browser.close(); } catch 
     { const now = Date.now(); if (now - lastWp > 2000) { lastWp = now; const f = done / el; wp({ phase: 'render', done, fps: +f.toFixed(1), elapsed_s: Math.round((now - T0) / 1000), left_s: Math.round((END - n - 1) / Math.max(0.01, f)) }); } }
     if (done > 100 && !hwEncoder()) throw new Error('no GPU video encoder after ' + done + ' frames (software fallback): ' + JSON.stringify([...encoders.values()].filter((e) => e.kVideoEncoderName))); }); // abort early on a genuine software fallback
 
-  const result = await page.evaluate(async ({ fps, first, end, W, H, bitrate, yuv }) => {
+  const result = await page.evaluate(async ({ fps, first, end, W, H, bitrate, yuv, viaBuffer }) => {
     const config = { codec: 'avc1.640032', width: W, height: H, framerate: fps, bitrate, bitrateMode: 'variable', hardwareAcceleration: 'prefer-hardware', latencyMode: 'quality', avc: { format: 'annexb' } };
     if (typeof VideoEncoder !== 'function' || !(await VideoEncoder.isConfigSupported(config)).supported) throw new Error('hardware H.264 WebCodecs configuration unavailable; no software fallback');
     await document.fonts.ready;
@@ -172,7 +224,14 @@ const cleanup = async () => { try { if (browser) await browser.close(); } catch 
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
       gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
       const out = new Uint8Array(W * H * 3 / 2);
-      return () => { gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, x.canvas); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.readPixels(0, 0, W / 4, H * 3 / 2, gl.RGBA, gl.UNSIGNED_BYTE, out); return out; };
+      const draw = () => { gl.bindTexture(gl.TEXTURE_2D, tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, viaBuffer); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, x.canvas); gl.drawArrays(gl.TRIANGLES, 0, 3); };
+      if (!viaBuffer) return { put() { draw(); gl.readPixels(0, 0, W / 4, H * 3 / 2, gl.RGBA, gl.UNSIGNED_BYTE, out); }, take: () => out, behind: 0 };
+      // WebKit unpacks a compressed texture on one CPU thread when a page reads its pixels straight away: half the time of an export. Through a pixel buffer the GPU makes the copy, and
+      // reading it a frame later leaves nothing to wait for. The finished frame is opaque, so its colours are the same with alpha multiplied in (no conversion on the way up).
+      const ring = [0, 1].map(() => { const b = gl.createBuffer(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, b); gl.bufferData(gl.PIXEL_PACK_BUFFER, out.length, gl.STREAM_READ); return b; }); let puts = 0, takes = 0;
+      return { behind: 1,
+        put() { draw(); gl.bindBuffer(gl.PIXEL_PACK_BUFFER, ring[puts++ % 2]); gl.readPixels(0, 0, W / 4, H * 3 / 2, gl.RGBA, gl.UNSIGNED_BYTE, 0); gl.flush(); },
+        take() { gl.bindBuffer(gl.PIXEL_PACK_BUFFER, ring[takes++ % 2]); gl.getBufferSubData(gl.PIXEL_PACK_BUFFER, 0, out); if (gl.getError()) throw new Error('could not read the frame back from the GPU'); return out; } };
     })();
     let failure, outChain = Promise.resolve(), outPending = 0, outputs = 0; const waiters = new Set();
     const wake = () => { for (const r of waiters) r(); waiters.clear(); }, fail = (e) => { failure = e instanceof Error ? e : new Error(String(e)); wake(); };
@@ -186,6 +245,11 @@ const cleanup = async () => { try { if (browser) await browser.close(); } catch 
       }).catch(fail).finally(() => { outPending--; wake(); });
     } });
     encoder.addEventListener('dequeue', wake); encoder.configure(config);
+    const encodeFrame = (i) => { // i: the frame's number in this stream
+      const ts = Math.round(i * 1e6 / fps), init = { timestamp: ts, duration: Math.round((i + 1) * 1e6 / fps) - ts };
+      const frame = toI420 ? new VideoFrame(toI420.take(), Object.assign({ format: 'I420', codedWidth: W, codedHeight: H, colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } }, init)) : new VideoFrame(x.canvas, init);
+      try { encoder.encode(frame, { keyFrame: i % (fps * 2) === 0 }); } finally { frame.close(); }
+    };
     try {
       for (let n = first; n < end; n++) {
         if (failure) throw failure;
@@ -193,27 +257,23 @@ const cleanup = async () => { try { if (browser) await browser.close(); } catch 
         const t = n / fps, cut = CP.cutAt(t);
         for (const k of (CP.footage.clipsAt ? CP.footage.clipsAt(t) : cut ? CP.footage.clipsOf(cut) : [])) await CP_FRAMES.ensure(k, t);
         for (let attempt = 0; ; attempt++) { try { x.setTransform(1, 0, 0, 1, 0, 0); SCENE.prepare(t); SCENE.renderFrame(x, t); break; } catch (e) { if (attempt >= 3) throw new Error('frame ' + n + ': ' + (e.stack || e.message)); } }
-        const i = n - first, ts = Math.round(i * 1e6 / fps), init = { timestamp: ts, duration: Math.round((i + 1) * 1e6 / fps) - ts };
-        const frame = toI420 ? new VideoFrame(toI420(), Object.assign({ format: 'I420', codedWidth: W, codedHeight: H, colorSpace: { primaries: 'bt709', transfer: 'bt709', matrix: 'bt709', fullRange: false } }, init)) : new VideoFrame(x.canvas, init);
-        try { encoder.encode(frame, { keyFrame: i % (fps * 2) === 0 }); } finally { frame.close(); }
-        if (i % 150 === 0) await window.__cpProgress(n);
+        if (toI420) toI420.put();
+        if (!toI420) encodeFrame(n - first); else if (n - first >= toI420.behind) encodeFrame(n - first - toI420.behind);
+        if ((n - first) % 150 === 0) await window.__cpProgress(n);
       }
+      if (toI420) for (let i = Math.max(0, end - first - toI420.behind); i < end - first; i++) encodeFrame(i);
       await encoder.flush(); await outChain; if (failure) throw failure;
       if (outputs !== end - first) throw new Error('encoded ' + outputs + ' frames, expected ' + (end - first));
       return { encodedFrames: outputs, config };
     } finally { if (encoder.state !== 'closed') encoder.close(); }
-  }, { fps, first: FIRST, end: END, W, H, bitrate: BITRATE, yuv: YUV });
+  }, { fps, first: FIRST, end: END, W, H, bitrate: BITRATE, yuv: YUV, viaBuffer: /webkit-driver/.test(PUPPETEER) && !args.includes('--direct-read') });
   // prefer-hardware is a hint: ask Chrome which encoder really ran
   let hw; for (let i = 0; i < 100 && !(hw = hwEncoder()); i++) await new Promise((r) => setTimeout(r, 50));
   // Chromium reports actual hardware acceleration via kIsPlatformVideoEncoder.
   // The implementation name can identify a platform API instead of a GPU vendor.
   if (!hw) throw new Error('No hardware H.264 encoder was reported by the browser.');
-  mux.stdin.end(); await muxDone; mux = null;
+  if (stream) await new Promise((res, rej) => stream.end((e) => (e || pipeErr ? rej(e || pipeErr) : res()))); else { mux.stdin.end(); await muxDone; mux = null; }
   if (errors.length) throw new Error('page errors during export: ' + errors.slice(0, 3).join(' | '));
-  const secs = (performance.now() - t0) / 1000;
-  const pr = spawnSync(FFMPEG.replace(/ffmpeg(\.exe)?$/i, 'ffprobe'), ['-v', 'error', '-count_frames', '-show_entries', 'stream=codec_name,codec_type,width,height,r_frame_rate,nb_read_frames,duration', '-of', 'compact=p=0', OUT], { encoding: 'utf8' });
-  log('done: ' + OUT + '  (' + (fs.statSync(OUT).size / 1e6).toFixed(1) + ' MB, ' + result.encodedFrames + ' frames in ' + secs.toFixed(1) + ' s = ' + (result.encodedFrames / secs).toFixed(1) + ' fps, encoder ' + hw.kVideoEncoderName + ')');
-  log((pr.stdout || '').trim().replace(/\n/g, '\n  '));
-  { const el = (Date.now() - T0) / 1000; wp({ phase: 'done', done: FRAMES, elapsed_s: Math.round(el), fps: +(FRAMES / el).toFixed(1), left_s: 0, ended_at: new Date().toISOString(), bytes: fs.statSync(OUT).size }); }
-  await cleanup(); if (!args.includes('--keep')) fs.rmSync(JOB, { recursive: true, force: true });
+  if (stream) { await cleanup(); fs.rmSync(JOB, { recursive: true, force: true }); return; }
+  await finishFile((performance.now() - t0) / 1000, result.encodedFrames, hw.kVideoEncoderName);
 })().catch(async (e) => { console.error('export FAILED: ' + (e && e.stack || e)); wp({ phase: 'failed', error: String(e && e.message || e).slice(0, 300) }); await cleanup(); process.exitCode = 1; });

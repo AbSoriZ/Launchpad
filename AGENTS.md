@@ -2,6 +2,10 @@
 
 Launchpad is a local desktop video editor for Windows, macOS and Linux. Keep the app usable with an empty library, no accounts and no external workspace. Use generic project names and generated media in examples and tests.
 
+## Editing a video instead of the app
+
+Before changing a timeline through Launchpad, read [MANUAL.md](MANUAL.md), [docs/agents.md](docs/agents.md) and the full description of the `edit_command` tool. Add or remove time with `ripple`, which moves every sync-locked track together. Keep sounds linked and use `pin` for graphics that must follow a clip. Avoid moving clips one by one.
+
 ## Find the change
 
 - Start with [README.md](README.md) and [START-HERE.md](START-HERE.md) for user-visible behavior. Run commands from the repository root. Use Node.js 24 for parity with release builds and `npm ci` for a fresh development checkout.

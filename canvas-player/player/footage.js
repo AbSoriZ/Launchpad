@@ -41,6 +41,15 @@
   const slots = [], clipCache = new Map(), warned = new Set(); let tick = 0;
   if (CP.engine === 'video' && !G.CP_TREATMENTS) { console.error('[footage] the video engine needs player/treatments.js: the canvas path plays instead'); CP.engine = 'canvas'; }
   const VIDEO = CP.engine === 'video', T = VIDEO ? G.CP_TREATMENTS(E) : null, CT = T || (G.CP_TREATMENTS ? G.CP_TREATMENTS(E) : null), filt = (F) => (CT ? CT.cssFilter(F) : ''), PRE = Math.max(0, cfg.preroll == null ? 0.45 : +cfg.preroll) || 0, LEAD = 0.04;
+  // WebKit (the Mac app): every playbackRate change of a playing element costs a repeated or skipped frame, so a clip gets one steady correction from the edge of the dead band back to
+  // its middle, then plays untouched. The proportional pull below (Chromium) stops at the edge and re-aims every frame: here that was 17 changes and 5 uneven frames a second.
+  const WK = /AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)\//.test(navigator.userAgent);
+  function steady(s, k, sp, drift, fps, pre) {
+    if (s.dk !== k.id || s.v.playbackRate === 0) { s.dk = k.id; s.dm = drift; s.fix = 0; } else s.dm += (drift - s.dm) * 0.25;   // the media clock is read unevenly: a running mean
+    const d = s.dm, on = (pre ? 0.5 : 1.5) / fps;
+    if (s.fix && s.fix * d < 0.15 / fps) s.fix = 0; else if (!s.fix && Math.abs(d) > on) s.fix = Math.sign(d);
+    return s.fix ? sp * (1 - s.fix * (pre ? 0.25 : 0.06)) : sp;
+  }
   const prerolling = new Set(), misses = []; let shown = [], placed = [], ALIVE = false; // video engine: the layers on screen (last committed frame) and those placed for this frame
   const url = (src) => new URL(/^([A-Za-z]:[\\/]|\/)/.test(src) ? '__abs/' + encodeURIComponent(String(src).replace(/\\/g, '/')) : src, document.baseURI).href;
   const spec = (cut) => cut.footage || cut;
@@ -110,14 +119,14 @@
     const v = s.v; try { navigator.sendBeacon('/api/player-log', JSON.stringify(Object.assign({ ev, core: CORE, clip: k.id, fullscreen: full, visibility: document.visibilityState, readyState: v.readyState, seeking: v.seeking, paused: v.paused, path: location.pathname }, extra))); } catch (e) { /* never break playback */ }
   }
   function watch(s, k, t, mt) {
-    const v = s.v, now = performance.now(), q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null, dec = q ? q.totalVideoFrames : 0, w = s.wd;
+    const v = s.v, now = performance.now(), q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null, dec = Math.max(q ? q.totalVideoFrames : 0, s.vfN || 0), w = s.wd; // WebKit's quality counter stays near 0 while frames do arrive: the presented frames count too
     if (!started) { started = true; report('start', s, k, { t: +t.toFixed(3) }); }
     if (v.requestVideoFrameCallback && (!s.vfArmed || now - s.vfArmed > 1000)) { const id = s.vfArmed = now; v.requestVideoFrameCallback((n, md) => { if (s.vfArmed === id) s.vfArmed = 0; s.vfAt = performance.now(); s.vfN = md.presentedFrames; }); } // re-armed after 1 s in case a callback got lost
     if (!w || w.key !== k.id || now - w.seen > 250 || dec < w.n0) { s.wd = { key: k.id, t0: now, n0: dec, seen: now, base: now, last: w ? w.last : 0 }; return; } // new clip, or a gap (seek, pause, hidden): start over
     w.seen = now;
-    const age = now - Math.max(s.vfAt || 0, w.base), limit = Math.max(250, 2500 / (30 * Math.max(0.05, k.speed)));
+    const age = now - Math.max(s.vfAt || 0, w.base), limit = Math.max(WK ? 1000 : 250, 2500 / (30 * Math.max(0.05, k.speed))); // WebKit reports frames late and counts them unevenly: only a real freeze is one there, since the nudge itself interrupts the picture
     let rate = null; if (q && now - w.t0 >= 1000) { rate = (dec - w.n0) * 1000 / (now - w.t0); w.t0 = now; w.n0 = dec; }
-    const stale = !!v.requestVideoFrameCallback && age > limit, slow = rate != null && rate < 20 * Math.min(1, k.speed);
+    const stale = !!v.requestVideoFrameCallback && age > limit, slow = !WK && rate != null && rate < 20 * Math.min(1, k.speed);
     if (s.stallAt && !stale && !slow && s.vfAt > s.stallAt) { report('recovered', s, k, { t: +t.toFixed(3), afterMs: Math.round(now - s.stallAt) }); s.stallAt = 0; }
     if ((stale || slow) && now - w.last > 2000) {
       w.last = now; s.vfArmed = 0; if (!s.stallAt) s.stallAt = now;
@@ -141,7 +150,7 @@
     const drift = v.currentTime - mt; // > 0: the clip is ahead of the master
     if (v.paused) { if (Math.abs(drift) > (t - k.start_s < 0.25 ? 2 : 0.5) / fps) { if (pre) { try { v.currentTime = Math.max(0, mediaTime(k, t + LEAD)); } catch (e) { /* ignore */ } } else seek(); } v.playbackRate = sp; const p = v.play(); if (p && p.catch) p.catch(() => {}); return mt; } // a preloaded clip starts at its cut (a pre-roll: seeked a little ahead, the seek takes that long)
     if (Math.abs(drift) > 0.25) { seek(); return mt; } // far off: one seek
-    const g = pre ? 8 : 2, lim = pre ? 0.5 : 0.25, want = Math.abs(drift) > (pre ? 0.25 : 1) / fps ? sp * (1 - Math.max(-lim, Math.min(lim, drift * g))) : sp; // within a frame: untouched (a hidden pre-roll: a quarter frame, pulled harder)
+    const g = pre ? 8 : 2, lim = pre ? 0.5 : 0.25, want = WK ? steady(s, k, sp, drift, fps, pre) : Math.abs(drift) > (pre ? 0.25 : 1) / fps ? sp * (1 - Math.max(-lim, Math.min(lim, drift * g))) : sp; // within a frame: untouched (a hidden pre-roll: a quarter frame, pulled harder)
     if (Math.abs(v.playbackRate - want) > 0.004) v.playbackRate = want;
     if (!pre) watch(s, k, t, mt); // a pre-rolling clip is not on screen yet
     return mt;
@@ -314,7 +323,10 @@
     return true;
   }
 
-  CP.onPlaying((p) => { if (!p) { prerolling.clear(); for (const s of slots) if (!s.v.paused) s.v.pause(); } CP.redraw(); });
+  // WebKit in macOS's Low Power Mode starts a muted video only from a click, and remembers it per element: every element of the pool is started (and stopped) once inside the click
+  // that starts playback. Without it only the first clip played; the later ones stayed paused and were dragged along by a seek per frame.
+  function unlock() { while (slots.length < POOL) newSlot(); for (const s of slots) if (!s.unlocked) { s.unlocked = true; if (s.v.paused) { const p = s.v.play(); if (p && p.catch) p.catch(() => {}); s.v.pause(); } } }
+  CP.onPlaying((p) => { if (p && !G.CP_FRAMES) unlock(); if (!p) { prerolling.clear(); for (const s of slots) if (!s.v.paused) s.v.pause(); } CP.redraw(); });
   CP.footage = { slots, clipsOf, clipList, clipsAt, mediaTime, spec, wanted, blurAt, blurPaint, blurLive,
     layers: VIDEO ? { placeCut, placeOver, preroll, covers, commit, alive, drawShown, get shown() { return shown; }, prerolling, misses } : null,
     readyAt(t) { // true when every clip of the active cut has its frame for master time t (tests wait on it after a seek)

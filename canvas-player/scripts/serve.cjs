@@ -22,7 +22,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; ch
 // ---- manifest: what the player loads by itself, in load order ----
 const CUT_FILE = /^S\d\d-s\d{3}-c\d\d\.js$/i, SCENE_FILE = /^S\d\d\.js$/i;
 function listJs(dir, helperFirst) {
-  let names = []; try { names = fs.readdirSync(path.join(APP, dir)).filter((f) => /\.js$/i.test(f) && !f.startsWith('_') && fs.statSync(path.join(APP, dir, f)).isFile()); } catch (e) { return []; }
+  let names = []; try { names = fs.readdirSync(path.join(APP, dir)).filter((f) => /\.js$/i.test(f) && !/^[._]/.test(f) && fs.statSync(path.join(APP, dir, f)).isFile()); } catch (e) { return []; }
   const first = (CFG.loadFirst || []).filter((p) => p.split('/')[0] === dir).map((p) => p.split('/').slice(1).join('/')), rank = (f) => (first.includes(f) ? 0 : helperFirst(f) ? 1 : 2);
   return names.sort((a, b) => rank(a) - rank(b) || (rank(a) === 0 ? first.indexOf(a) - first.indexOf(b) : a.localeCompare(b, 'en', { numeric: true })));
 }

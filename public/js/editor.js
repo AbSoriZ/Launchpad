@@ -6,7 +6,7 @@ import {videoFormat} from '/shared/format.mjs';
 import { dismissPopover, mac, shortcut, saveAsDialog, formatPicker, field, btn, h, mount, toast, popover, promptDialog, dialog, confirmDialog } from './ui.js';
 import { linkMedia } from './transfer.js';
 import { S, api, refreshApp, flushSave, savePrefs, keepPlace, takePlace } from './state.js';
-import { exportDialog, exportProblem, problemPanel, clock, doneText, runningText } from './export.js';   // the export card's time wording, shared with the bar's chip
+import { trustProject, exportDialog, exportProblem, problemPanel, clock, doneText, runningText } from './export.js';   // the export card's time wording, shared with the bar's chip
 import { aiChip, askRange, askClip, noteAi, answerAll, noteThread } from './editor-ai.js';   // the link to the AI that edits the video (chip, Ask AI buttons, the line on each note)
 import { addDrawerPart, setDrawer, drawerOpen, refreshDrawer } from './drawer.js';   // the app's drawer: the footage is the editor's part of it
 
@@ -329,6 +329,7 @@ function mountEditor(root, id, { project }) {
     ST.amap = new Map((doc.audio?.clips || []).map((c) => [c.id, c])); ST.alinks = new Map();
     for (const c of doc.audio?.clips || []) { const p = c.link?.cut || c.link?.slot; if (p) { if (!ST.alinks.has(p)) ST.alinks.set(p, []); ST.alinks.get(p).push(c.id); } }
     if (ST.sel && !hasSel(ST.sel)) ST.sel = null;
+    if (first && doc.needsTrust) trustProject(id, doc.needsTrust).then((ok) => { if (ok) { reloadPlayer(); refresh(); } else toast('This project\'s own titles, subtitles and graphics stay hidden until you trust it. Reopen it to be asked again.'); });
     if (first) setTimeout(checkMedia, 4000);   // once, after the edit has opened
     if (first) { frame.src = doc.player; drawMedia(); syncPops(); if (pf.pop?.program?.on && ST.mode === 'edit') popOut('program', true); applySplit(); }   // back in its own window (its open window is found again by name)
     else if (lastRevs) {

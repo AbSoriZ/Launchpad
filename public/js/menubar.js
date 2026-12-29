@@ -1,7 +1,46 @@
-// In-window command menus. The browser owns the OS menu bar on macOS.
-import { h, icon, popover } from './ui.js';
+// The command menus: drawn in the window, or shown by the Mac app in the menu bar at the top of the screen.
+import { h, icon, popover, dismissPopover } from './ui.js';
 
 export const item = (label, run, key) => ({ label, run, key });
+
+/** The Mac app's window program (launcher/mac/Window.swift) shows these menus itself, so the page draws none. */
+export const nativeMenus = !!window.launchpadNativeMenus;
+const TEXT = { undo: 'Undo', redo: 'Redo', cut: 'Cut', copy: 'Copy', paste: 'Paste', 'select-all': 'Select All' };
+/** What the Mac app asks for: read() gives every menu as JSON, run() does one command. `anchor` gives pickers a place to open. */
+export function serveNativeMenus(groups, anchor) {
+  const typing = () => {
+    const el = document.activeElement;
+    return !!el && (el.isContentEditable || el.tagName === 'TEXTAREA' || (el.tagName === 'INPUT' && !/^(button|checkbox|radio|range|color|file|submit|reset)$/i.test(el.type)));
+  };
+  const blocked = () => !!document.querySelector('.backdrop, .app-cover');   // the window's own menus are covered then too
+  const rows = name => groups[name](anchor()).filter(row => row !== false && row !== undefined);
+  // `text`: the Mac's own command for text. In a text field, or with no timeline open, Edit acts on text.
+  const textRows = () => Object.entries(TEXT).flatMap(([text, label]) => [...(text === 'cut' ? [null] : []), { label, text }]);
+  window.launchpadMenus = {
+    read() {
+      const off = blocked();
+      return JSON.stringify(Object.fromEntries(Object.keys(groups).map(name => {
+        let list = rows(name).map(row => row && { label: row.label, key: row.key || '', enabled: !!row.run && !off });
+        if (name === 'Edit') {
+          const timeline = list.some(row => row?.label === 'Select All Clips');
+          if (timeline && (typing() || off)) list = [...textRows(), null, ...list.slice(list.findIndex(row => row?.label === 'Select All Clips') + 1)];
+          else if (!timeline) list = [...textRows(), null, ...list];
+        }
+        return [name, list];
+      })));
+    },
+    /** False: nothing was done (the menu was out of date, or a dialog is open). Quitting is always possible. */
+    run(name, label) {
+      const row = rows(name).find(r => r?.label === label);
+      if (!row?.run || (blocked() && !label.startsWith('Quit'))) return false;
+      dismissPopover();
+      row.run();
+      return true;
+    },
+  };
+  window.webkit?.messageHandlers?.lpMenus?.postMessage('ready');
+}
+
 export function menuBar(groups) {
   const bar = h('nav.command-bar', { role: 'menubar', 'aria-label': 'Launchpad commands' });
   let current, dismiss, hovered;

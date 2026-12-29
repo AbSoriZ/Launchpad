@@ -2,10 +2,17 @@
 
 ## Unreleased
 
+- The Mac app shows Launchpad's menus once, in the menu bar at the top of the screen. The window no longer repeats File, Edit and View.
 - The Mac app opens in its own window and exports MP4 with WebKit, which is part of macOS. It no longer needs Chrome, and Macs with Apple chips no longer ask for Rosetta. An installed Chrome, Edge, Brave or Chromium is still used for exports.
 - Settings → Workspace lists its folders and adds one with the system's folder window on Windows and Mac. A path can still be typed.
 - Import from Folder has **Choose Folder…**: pick a video project, a profile folder or a folder that holds them, confirm trust once, and it opens. The workspace folder it needs is added for you.
 - **Recently Deleted** (File menu and the Projects page) lists deleted projects with **Restore** and **Empty**. The delete prompt now says that only Launchpad's record goes and files on your drives are not touched.
+- A project made on another computer opens with its media: paths with another drive letter or mount point are found again inside the folders in Settings → Workspace. Heavy media kept in a sibling folder with the same layout is found too. A clip outside those folders shows as offline and no longer stops the project from opening.
+- A workspace project exports on another computer than the one it was made on: its clips and sounds are found in the workspace folders, its sound is mixed from the timeline at the project's loudness, and no footage is copied.
+- A project with its own scripts for titles, subtitles or graphics asks once, when it opens or is exported, whether you trust it. Before, its graphics stayed hidden unless an environment variable was set.
+- Playback in the Mac app no longer stutters: clips keep a steady speed instead of being re-aimed at the sound on every frame, and in Low Power Mode the clips after the first one start as they should.
+- Export is faster in the Mac app: it draws several stretches of the video at the same time and copies finished frames from the graphics chip without unpacking them on the processor. The picture is unchanged.
+- Cancelling an export on a Mac or Linux also ends its helper programs, so no unfinished MP4 stays behind.
 - Export mixes timeline audio with FFmpeg 8 and newer.
 - Exported video streams state BT.709 limited range, matching the file's tags.
 - Preview can search YouTube again: your thumbnail and title sit among the real results, with their views and age, and any video can be dragged to another place. Type in the YouTube search bar inside the preview. It needs no account, runs only when you press Enter, and agents cannot start it.

@@ -1,6 +1,6 @@
 // "Export final video" in the Publish step. One compact card: the button with the defaults it picked, a small Settings disclosure, a thin bar per part while it runs with the
 // combined fps and time left, then the file with Open folder and Play. The server side is lib/export.mjs (/api/export/<project or editor id>).
-import { h, mount, icon, btn, toast, dialog, field } from './ui.js';
+import { h, mount, icon, btn, toast, dialog, field, confirmDialog } from './ui.js';
 import { api } from './state.js';
 
 if (!document.getElementById('export-css')) document.head.append(h('style', { id: 'export-css' }, `
@@ -49,7 +49,7 @@ export function exportCard(key, { hasVideo = true } = {}) {
     if (!s) return mount(el, h('div.xp-row', h('h3', 'Export final video'), h('span.xp-sum', 'Checking this PC…')));
     const d = s.defaults, j = s.job, running = j?.state === 'running', run = s.run, outsideRun = !!(run?.outside && run.state === 'running'), live = running || outsideRun;
     const parts = d.parts, bitrate = d.bitrate;
-    const blocked = !s.exporter ? 'This project needs an available video renderer. Check the project files and export settings.' : s.gpu_missing ? `${s.gpu_missing} The exporter needs the GPU encoder.` : s.busy ? (s.busy.by === 'outside' ? `Another export is running outside the app (pid ${s.busy.pids.join(', ')}).` : `Launchpad is exporting ${s.busy.video}.`) : null;
+    const blocked = !s.exporter ? 'This project needs an available video renderer. Check the project files and export settings.' : s.needs_trust ? 'This project has its own scripts. Export asks you to trust it first.' : s.gpu_missing ? (d.encoder === 'webcodecs' ? s.gpu_missing : `${s.gpu_missing} The exporter needs the GPU encoder.`) : s.busy ? (s.busy.by === 'outside' ? `Another export is running outside the app (pid ${s.busy.pids.join(', ')}).` : `Launchpad is exporting ${s.busy.video}.`) : null;
     const summary = `${d.encoder==='webcodecs' ? 'Hardware H.264 (WebCodecs)' : d.encoder ? 'GPU (NVENC)' : 'no GPU encoder'} · ${bitrate} Mbps · ${parts} part${parts === 1 ? '' : 's'} at once${s.estimate ? ` · about ${mins(s.estimate.seconds)} to export` : ''}`;
     const head = h('div.xp-row',
       live ? h('h3', 'Exporting…') : btn('Export…', () => go(), { ic: 'download', kind: 'primary small', title: 'Choose file and export settings' }),
@@ -102,7 +102,15 @@ export function problemPanel(r) {
 }
 
 // Both entry points send exactly the options the creator reviewed.
-export function exportDialog(key, s, started, resume=false) {
+/** Asks before a project's own scripts may run; true once it is trusted. `status` becomes the export status after it. */
+export async function trustProject(key, folder, status = null) {
+  if (!await confirmDialog('This project draws its titles, subtitles or graphics with its own scripts. Trust it only if you made it or know who did: its scripts will run on this computer, in the preview and in exports. ' + folder, { title: 'Trust this project?', ok: 'Trust project' })) return false;
+  try { const now = await api.post('/api/export/' + key + '/trust', { trust: true }); if (status) Object.assign(status, now); return true; } catch (err) { toast(err.message, 'bad'); return false; }
+}
+export async function exportDialog(key, s, started, resume=false) {
+  if (s.needs_trust) {
+    if (!await trustProject(key, s.needs_trust, s)) return;
+  }
   const previous = resume && s.run?.resumable ? s.run : null;
   const d = s.defaults;
   const input = (value, attrs={}) => h('input', {type:'text',value, required:true, ...attrs});

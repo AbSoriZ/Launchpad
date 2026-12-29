@@ -170,8 +170,16 @@ final class Page: NSObject, NSWindowDelegate, WKUIDelegate, WKNavigationDelegate
   }
 }
 
-final class Host: NSObject, NSApplicationDelegate {
+/** One command of the page, in a menu of the Mac's menu bar. */
+final class Command: NSObject {
+  let menu: String, label: String, enabled: Bool
+  init(menu: String, label: String, enabled: Bool) { self.menu = menu; self.label = label; self.enabled = enabled }
+}
+
+final class Host: NSObject, NSApplicationDelegate, NSMenuDelegate, NSMenuItemValidation, WKScriptMessageHandler {
   let node: String, app: String
+  var menuOf: [String: NSMenu] = [:]
+  var shown = ""   // the page's menus as last drawn (JSON)
   var pages: [Page] = []
   var home: URL?
   var child: Process?
@@ -215,7 +223,11 @@ final class Host: NSObject, NSApplicationDelegate {
             let json = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
             let text = json["url"] as? String, let url = URL(string: text) else { continue }
       home = url
-      let page = Page(host: self, config: configuration(), size: NSSize(width: 1560, height: 960), main: true)
+      let config = configuration()
+      // Tells the page that its menus are up here, so it does not draw them a second time (public/js/menubar.js).
+      config.userContentController.addUserScript(WKUserScript(source: "window.launchpadNativeMenus = true", injectionTime: .atDocumentStart, forMainFrameOnly: true))
+      config.userContentController.add(self, name: "lpMenus")
+      let page = Page(host: self, config: config, size: NSSize(width: 1560, height: 960), main: true)
       pages.append(page)
       page.web.load(URLRequest(url: url))
       page.window.makeKeyAndOrderFront(nil)
@@ -245,33 +257,132 @@ final class Host: NSObject, NSApplicationDelegate {
   // The app watches this process and ends by itself when it is gone (app.mjs, endWithWindow).
   func applicationWillTerminate(_ note: Notification) { if home == nil, let c = child, c.isRunning { c.terminate() } }
 
+  // ----- the menu bar -----
+  // The page owns the commands (public/js/app.js). They are read from it whenever a menu opens and drawn here together
+  // with the Mac's own: hiding, full screen, windows, and editing text.
+
   func menus() {
     let bar = NSMenu()
-    func add(_ title: String, _ items: [(String, Selector?, String, NSEvent.ModifierFlags)]) -> NSMenu {
-      let menu = NSMenu(title: title)
-      for (name, action, key, flags) in items {
-        if name == "-" { menu.addItem(.separator()); continue }
-        let item = menu.addItem(withTitle: name, action: action, keyEquivalent: key)
-        item.keyEquivalentModifierMask = flags
-      }
+    for name in ["Launchpad", "File", "Edit", "View", "Window", "Help"] {
+      let menu = NSMenu(title: name)
       let top = NSMenuItem()
       top.submenu = menu
       bar.addItem(top)
-      return menu
+      menuOf[name] = menu
+      if name == "Window" {
+        add(menu, "Minimize", #selector(NSWindow.performMiniaturize(_:)), "m")
+        add(menu, "Zoom", #selector(NSWindow.performZoom(_:)))
+        add(menu, "Close", #selector(NSWindow.performClose(_:)), "w")
+      } else { menu.delegate = self }
     }
-    let cmd: NSEvent.ModifierFlags = [.command]
-    _ = add("Launchpad", [("Hide Launchpad", #selector(NSApplication.hide(_:)), "h", cmd),
-                          ("Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option]),
-                          ("-", nil, "", []), ("Quit Launchpad", #selector(NSApplication.terminate(_:)), "q", cmd)])
-    // The page sees each shortcut first (the timeline's own cut, copy, paste and undo); these act in text fields.
-    _ = add("Edit", [("Undo", Selector(("undo:")), "z", cmd), ("Redo", Selector(("redo:")), "z", [.command, .shift]), ("-", nil, "", []),
-                     ("Cut", #selector(NSText.cut(_:)), "x", cmd), ("Copy", #selector(NSText.copy(_:)), "c", cmd),
-                     ("Paste", #selector(NSText.paste(_:)), "v", cmd), ("Select All", #selector(NSText.selectAll(_:)), "a", cmd)])
-    _ = add("View", [("Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])])
-    NSApp.windowsMenu = add("Window", [("Minimize", #selector(NSWindow.performMiniaturize(_:)), "m", cmd),
-                                       ("Zoom", #selector(NSWindow.performZoom(_:)), "", []),
-                                       ("Close", #selector(NSWindow.performClose(_:)), "w", cmd)])
+    draw([:])
     NSApp.mainMenu = bar
+    NSApp.windowsMenu = menuOf["Window"]
+    NSApp.helpMenu = menuOf["Help"]
+  }
+
+  @discardableResult
+  func add(_ menu: NSMenu, _ title: String, _ action: Selector?, _ key: String = "", _ flags: NSEvent.ModifierFlags = [.command]) -> NSMenuItem {
+    let item = menu.addItem(withTitle: title, action: action, keyEquivalent: key)
+    item.keyEquivalentModifierMask = flags
+    return item
+  }
+
+  static let text: [String: (Selector, String, NSEvent.ModifierFlags)] = [
+    "undo": (Selector(("undo:")), "z", [.command]), "redo": (Selector(("redo:")), "z", [.command, .shift]),
+    "cut": (#selector(NSText.cut(_:)), "x", [.command]), "copy": (#selector(NSText.copy(_:)), "c", [.command]),
+    "paste": (#selector(NSText.paste(_:)), "v", [.command]), "select-all": (#selector(NSText.selectAll(_:)), "a", [.command]),
+  ]
+
+  /** Every menu but Window, from the page's list. An empty list (no page yet) leaves the Mac's own commands. */
+  func draw(_ lists: [String: [Any]]) {
+    for name in ["Launchpad", "File", "Edit", "View", "Help"] {
+      guard let menu = menuOf[name] else { continue }
+      menu.removeAllItems()
+      var quit: Command?
+      for row in lists[name] ?? [] {
+        guard let row = row as? [String: Any], let label = row["label"] as? String else {
+          if let last = menu.items.last, !last.isSeparatorItem { menu.addItem(.separator()) }
+          continue
+        }
+        if let kind = row["text"] as? String, let (action, key, flags) = Host.text[kind] { add(menu, label, action, key, flags); continue }
+        let command = Command(menu: name, label: label, enabled: row["enabled"] as? Bool ?? false)
+        if name == "Launchpad" && label.hasPrefix("Quit") { quit = command; continue }
+        // "⇧⌘S". Keys without ⌘ belong to the timeline alone: up here they would get in the way of typing.
+        var key = "", flags: NSEvent.ModifierFlags = []
+        if let shown = row["key"] as? String, shown.contains("⌘") {
+          for c in shown {
+            switch c {
+            case "⌘": flags.insert(.command)
+            case "⇧": flags.insert(.shift)
+            case "⌥": flags.insert(.option)
+            default: key += c.lowercased()
+            }
+          }
+        }
+        let item = add(menu, label, #selector(run(_:)), key, flags)
+        item.target = self
+        item.representedObject = command
+      }
+      if let last = menu.items.last, !last.isSeparatorItem, name == "Launchpad" || name == "View" { menu.addItem(.separator()) }
+      if name == "Launchpad" {
+        add(menu, "Hide Launchpad", #selector(NSApplication.hide(_:)), "h")
+        add(menu, "Hide Others", #selector(NSApplication.hideOtherApplications(_:)), "h", [.command, .option])
+        menu.addItem(.separator())
+        let item = add(menu, quit?.label ?? "Quit Launchpad", quit == nil ? #selector(NSApplication.terminate(_:)) : #selector(run(_:)), "q")
+        if let quit = quit { item.target = self; item.representedObject = quit }
+      } else if name == "Edit" && lists.isEmpty {
+        for (label, kind) in [("Undo", "undo"), ("Redo", "redo"), ("Cut", "cut"), ("Copy", "copy"), ("Paste", "paste"), ("Select All", "select-all")] {
+          let (action, key, flags) = Host.text[kind]!
+          add(menu, label, action, key, flags)
+        }
+      } else if name == "View" {
+        add(menu, "Enter Full Screen", #selector(NSWindow.toggleFullScreen(_:)), "f", [.command, .control])
+      }
+    }
+  }
+
+  /** The page has its menus ready (each time it loads). */
+  func userContentController(_ c: WKUserContentController, didReceive message: WKScriptMessage) {
+    if message.frameInfo.isMainFrame, own(message.frameInfo.request.url) { readMenus() }
+  }
+  func menuNeedsUpdate(_ menu: NSMenu) { readMenus() }
+
+  /** Asks the page for its menus; an open menu changes in place when something did. */
+  func readMenus() {
+    guard let web = pages.first(where: { $0.main })?.web else { return }
+    web.evaluateJavaScript("window.launchpadMenus ? window.launchpadMenus.read() : ''") { [weak self] value, _ in
+      guard let self = self, let text = value as? String, text != self.shown,
+            let lists = (try? JSONSerialization.jsonObject(with: Data(text.utf8))) as? [String: [Any]] else { return }
+      self.shown = text
+      self.draw(lists)
+    }
+  }
+
+  func validateMenuItem(_ item: NSMenuItem) -> Bool {
+    guard let command = item.representedObject as? Command else { return true }
+    if command.enabled || command.label.hasPrefix("Quit") { return true }
+    // The timeline has nothing to copy or undo, but ⌘C or ⌘Z may still be meant for text.
+    return NSApp.currentEvent?.type == .keyDown && Host.text.values.contains { $0.1 == item.keyEquivalent && $0.2 == item.keyEquivalentModifierMask }
+  }
+
+  @objc func run(_ item: NSMenuItem) {
+    guard let command = item.representedObject as? Command else { return }
+    let quits = command.label.hasPrefix("Quit")
+    // The page sees every shortcut first and does its own. One that still arrives here was not for the timeline:
+    // it acts on text (a field, a selection) or does nothing.
+    if let e = NSApp.currentEvent, e.type == .keyDown, e.modifierFlags.contains(.command) {
+      if quits { return NSApp.terminate(nil) }
+      if let own = Host.text.values.first(where: { $0.1 == item.keyEquivalent && $0.2 == item.keyEquivalentModifierMask }) {
+        NSApp.sendAction(own.0, to: nil, from: item)
+      }
+      return
+    }
+    guard let page = pages.first(where: { $0.main }), let data = try? JSONSerialization.data(withJSONObject: [command.menu, command.label]) else { return }
+    page.window.makeKeyAndOrderFront(nil)
+    page.web.evaluateJavaScript("!!window.launchpadMenus && window.launchpadMenus.run(...\(String(decoding: data, as: UTF8.self)))") { value, _ in
+      if quits && value as? Bool != true { NSApp.terminate(nil) }
+    }
   }
 }
 

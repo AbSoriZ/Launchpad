@@ -1226,7 +1226,7 @@ await test('editor: a workspace video: tracks from the plan, the graphics plan a
     const item = pool.items[0]; assert.equal(item.name, 'Chase, with "quotes"'); assert.equal(item.length_s, 90); assert.equal(item.starts_s, 10); assert.ok(item.description.includes('line two, with a comma')); assert.ok(item.file.endsWith('pool/Highlights/chase.webm'));
     assert.equal(pool.items[1].src, 'footage/a.mp4'); assert.equal(editor.mediaPool(id, { q: 'river chase city' }).found, 1); assert.equal(editor.mediaPool(id, { q: 'zebra' }).found, 0);
     assert.equal(editor.run(id, [{ op: 'add', src: item.file, start_s: 14, duration_s: 3, in_s: 10 }]).results[0].clip, 'E001');   // a catalog file may be used as it is
-    await assert.rejects(editor.thumbnail(id, path.join(tmp, 'elsewhere.mp4')), err => err.status === 403 && /outside the approved project folders/.test(err.message));
+    await assert.rejects(editor.thumbnail(id, path.join(tmp, 'elsewhere.mp4')), err => err.status === 403 && /elsewhere\.mp4.*outside the workspace folders/.test(err.message));
     // waveform peaks, cached
     const pk = await editor.peaks(id, 'music'); const bytes = Buffer.from(pk.peaks, 'base64'); assert.equal(pk.rate, 40); assert.equal(bytes.length, 800); assert.ok(bytes[10] > bytes[700] && bytes[700] > 0);
     assert.ok(fs.readdirSync(path.join(tmp, 'edcache', 'peaks')).length === 1);
@@ -1548,9 +1548,21 @@ await test('editor: the Premiere commands, one test each: files before and after
   assert.equal(r.status, 0, out.slice(-2000));
 });
 
+await test('paths from another computer are found in the workspace folders (test/workspace-paths.mjs, its own process)', async () => {
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./workspace-paths.mjs', import.meta.url))], { env: { ...process.env, LAUNCHPAD_TEST_TMP: process.env.LAUNCHPAD_TEST_TMP || path.dirname(tmp) }, encoding: 'utf8', timeout: 60e3, windowsHide: true });
+  assert.equal(r.status, 0, ((r.stdout || '') + (r.stderr || '')).slice(-2000));
+});
+
 await test('Preview searches YouTube with plain errors and no retries (test/youtube-search.mjs, faked answers, its own process)', async () => {
   const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./youtube-search.mjs', import.meta.url))], { env: { ...process.env, LAUNCHPAD_TEST_TMP: process.env.LAUNCHPAD_TEST_TMP || path.dirname(tmp) }, encoding: 'utf8', timeout: 60e3, windowsHide: true });
+  assert.equal(r.status, 0, ((r.stdout || '') + (r.stderr || '')).slice(-2000));
+});
+
+await test('a workspace project exports from links to its media, once trusted (test/workspace-export.mjs, its own process)', async () => {
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./workspace-export.mjs', import.meta.url))], { env: { ...process.env, LAUNCHPAD_TEST_TMP: process.env.LAUNCHPAD_TEST_TMP || path.dirname(tmp) }, encoding: 'utf8', timeout: 90e3, windowsHide: true });
   assert.equal(r.status, 0, ((r.stdout || '') + (r.stderr || '')).slice(-2000));
 });
 

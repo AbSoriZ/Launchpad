@@ -268,6 +268,14 @@ route('POST', '/api/export/:key', async (ctx) => { const body=await ctx.body(), 
     by: String(body.by || 'Creator').slice(0, 60),
     desktop: browserSession(ctx.req),
   }); json(ctx.res, r, r.ok ? 201 : 200); });   // ok: false = stems newer than the master: ask, then force
+// Trusting a project lets its scripts run in the preview and in exports: only the creator, in the desktop app.
+route('POST', '/api/export/:key/trust', async (ctx) => {
+  if (!browserSession(ctx.req)) throw httpError(403, 'Trust a project in the desktop app.');
+  const edit = editor.get(editor.resolve(ctx.p.key));
+  if (edit.kind !== 'video' || (await ctx.body()).trust !== true) throw httpError(400, 'Confirm trust for this project.');
+  ws.trustProject(edit.root);
+  json(ctx.res, await exporter.status(exportDir(ctx.p.key)));
+});
 route('POST', '/api/export/:key/browse', async (ctx) => {
   exportDir(ctx.p.key);
   const {folder,name} = await ctx.body();
