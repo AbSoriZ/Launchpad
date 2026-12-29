@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A **Home** button in the top bar, to the left of File, returns to all your projects from any project or timeline, on Windows, Mac and Linux.
 - The Mac app shows Launchpad's menus once, in the menu bar at the top of the screen. The window no longer repeats File, Edit and View.
 - The Mac app opens in its own window and exports MP4 with WebKit, which is part of macOS. It no longer needs Chrome, and Macs with Apple chips no longer ask for Rosetta. An installed Chrome, Edge, Brave or Chromium is still used for exports.
 - Settings → Workspace lists its folders and adds one with the system's folder window on Windows and Mac. A path can still be typed.

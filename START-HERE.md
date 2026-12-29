@@ -28,7 +28,7 @@ The Mac app has its own window. On Windows and Linux, Chrome, Chromium, Edge or 
 
 ## Menus and shortcuts
 
-Use the menus at the top of the window. In the Mac app they are in the menu bar at the top of the screen. Click **Idea**, **Script**, **Video**, **Title & thumbnail**, **Preview**, **Details** or **Publish** in the top row. In a smaller window, click the current step for the list. **View → All Projects** returns to Home. Choose **Launchpad** for Settings, Restart and Quit. **File** opens and saves projects. **Edit** acts on the current project or timeline. **View** switches editor modes and themes. **Help** includes keyboard shortcuts.
+Use the menus at the top of the window. In the Mac app they are in the menu bar at the top of the screen. Click **Idea**, **Script**, **Video**, **Title & thumbnail**, **Preview**, **Details** or **Publish** in the top row. In a smaller window, click the current step for the list. The **Home** button (the house in the top bar) or **View → All Projects** returns to your projects. Choose **Launchpad** for Settings, Restart and Quit. **File** opens and saves projects. **Edit** acts on the current project or timeline. **View** switches editor modes and themes. **Help** includes keyboard shortcuts.
 
 Use **⌘S** to save, **⇧⌘S** to save a copy and, in Edit mode, **⌘Z** and **⇧⌘Z** to undo and redo. On Mac and Windows, **Browse** in Export lets you choose the destination MP4. You can also type the folder and filename.
 
@@ -57,7 +57,7 @@ During export, check the full destination before confirming a folder outside the
 
 ## Files and updates
 
-Use **View → All Projects** to return to your projects. Choose **Library location** to see where Launchpad stores projects, settings and window preferences. Linked media stays where you put it.
+Use the **Home** button or **View → All Projects** to return to your projects. Choose **Library location** to see where Launchpad stores projects, settings and window preferences. Linked media stays where you put it.
 
 Mac data lives under `~/Library/Application Support/Launchpad`. Linux uses `$XDG_DATA_HOME/launchpad` or `~/.local/share/launchpad`. Windows uses `%LOCALAPPDATA%\Launchpad`. Close Launchpad before updating and keep a backup of your data and video folders.
 

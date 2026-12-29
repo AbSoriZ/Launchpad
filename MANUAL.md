@@ -17,7 +17,7 @@ Try a short sequence with two recordings, a wide shot followed by a close-up.
 
 ## Find and organize projects
 
-Use **View → All Projects** to see your library. Click a project card to open its video, or use **File → Open Project…** to switch projects. **View → All Timelines** also lists timelines outside the project grid.
+Click the **Home** button (the house in the top bar) or use **View → All Projects** to see your library. Click a project card to open its video, or use **File → Open Project…** to switch projects. **View → All Timelines** also lists timelines outside the project grid.
 
 Use the tabs across the top in any order. In a narrow window, click the current step to see the list. In the Mac app, the menus are in the menu bar at the top of the screen.
 

@@ -92,8 +92,10 @@ function renderTop() {
   const open = S.app.projects.reduce((n, x) => n + x.openRequests, 0) + (S.app.mcp.editRequestsOutside || 0);   // notes waiting for the AI count too (their video's project, else here)
   // Keep the command bar and its focus intact across background app refreshes.
   if (!nativeMenus && !commands.isConnected) $top.prepend(commands);
+  homeButton.hidden = !p && !S.editor;   // already on Home
   const previous = $top.querySelector('.top-context');
   const context = h('div.top-context',
+    nativeMenus && !homeButton.hidden && homeButton,
     p && projectNavigation(),
     p && h('button.chip-btn.current-project', { type: 'button', onclick: e => projectMenu(e.currentTarget), title: 'Switch project · ' + p.name }, h('span.ellipsis', p.name), icon('chevron', 14)),
     p && h('button.chip-btn.channel', { type: 'button', onclick: (e) => channelMenu(e.currentTarget), title: (ch?.name || 'Choose profile') + ' · Switch, edit or add a channel' },
@@ -275,6 +277,9 @@ const menus = {
   ],
 };
 const commands = menuBar(menus);
+// Home stands to the left of File. In the Mac app, whose menus are at the top of the screen, it comes first in the window's bar (renderTop).
+const homeButton = h('a.icon-btn.home-btn', { href: '#/', role: nativeMenus ? null : 'menuitem', title: 'Home: all projects', 'aria-label': 'Home: all projects' }, icon('home', 18));
+if (!nativeMenus) commands.querySelector('.file-btn').before(homeButton);
 if (nativeMenus) serveNativeMenus(menus, () => $top.querySelector('.current-project') || $top.querySelector('.top-context > *') || $top);
 
 function gettingStarted() {

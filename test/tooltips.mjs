@@ -150,6 +150,21 @@ try {
     await page.click('[data-command="all-projects"]');
     await until(() => page.evaluate(() => location.hash === '#/' && !document.querySelector('.project-nav, .drawer-btn')), 'Home');
   });
+  await test('the Home button returns to the projects from a project, a timeline and a small window', async () => {
+    try {
+      for (const width of [1900, 1000, 780, 480, 400]) {
+        await page.setViewport({ width, height: 740 });
+        for (const route of [...['idea', 'script', 'video', 'package', 'preview', 'details', 'publish'].map(s => `#/p/${pid}/${s}`), '#/editor', '#/editor/' + edit]) {
+          await page.goto(BASE + '/' + route);
+          await page.waitForSelector('.home-btn', { visible: true });
+          assert.equal(await page.$eval('#top', el => el.offsetHeight === 52 && el.scrollWidth <= el.clientWidth), true, `${route} fits at ${width}`);
+          assert.equal(await page.$eval('.home-btn', el => el.nextElementSibling.matches('.file-btn')), true, 'left of File');
+          await page.click('.home-btn');
+          await until(() => page.evaluate(() => location.hash === '#/' && document.body.classList.contains('no-project') && !document.querySelector('.home-btn:not([hidden]), .project-nav')), `Home from ${route} at ${width}`);
+        }
+      }
+    } finally { await page.setViewport({ width: 1900, height: 1090 }); }
+  });
   await test('command menus switch with the arrow keys and restore focus without editing', async () => {
     await page.goto(BASE + '/#/editor/' + edit);
     await until(() => page.evaluate(() => !!document.querySelector('.ed-host')?.__editor?.doc), 'the editor');
