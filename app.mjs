@@ -15,7 +15,7 @@
 //   - Restart (the app menu, or an agent's restart_app) loads the code on disk: this process writes everything, lets
 //     go of the port and starts a new one of itself (LAUNCHPAD_RESTARTING), which takes the port and keeps the same
 //     window open (LAUNCHPAD_ADOPT_WINDOW: the window's process id, watched like a child; 'pages' or 'browser'
-//     elsewhere). The page reloads itself once the new process answers; if it never does, this process takes the port
+//     elsewhere, 'pages:<process id>' when this app started the browser that draws the page: Quit ends it). The page reloads itself once the new process answers; if it never does, this process takes the port
 //     back and keeps going (lib/restart.mjs).
 // Exit codes for the launcher: 0 closed normally, 2 the port is taken by another program, 3 no engine to draw the
 // window (Windows), 4 an error (details in app-window.log).
@@ -92,6 +92,8 @@ const RESTARTING = !!process.env.LAUNCHPAD_RESTARTING;
 const ADOPT = process.env.LAUNCHPAD_ADOPT_WINDOW || '';   // the window kept from the process this one replaced
 delete process.env.LAUNCHPAD_ADOPT_WINDOW;
 const keptPid = /^\d+$/.test(ADOPT) && alive(+ADOPT) ? +ADOPT : 0;
+const pages = /^pages(?::(\d+))?$/.exec(ADOPT), pagesPid = pages?.[1] && alive(+pages[1]) ? +pages[1] : 0;   // the open page, and the browser process that draws it
+const quitPages = (pid) => () => { if (pid) try { process.kill(pid); } catch { /* gone */ } process.exit(0); };
 const restartWith = (adopt) => ({ LAUNCHPAD_ADOPT_WINDOW: adopt });   // what the new process needs to keep the window (server.mjs respawns)
 const already = RESTARTING ? false : await isLaunchpad();
 let server = null;
@@ -100,7 +102,7 @@ if (!already) {
   server.setAppHooks({ log });
   // After a restart the menu has to work from the first request on (no await before this line).
   if (keptPid) server.setAppHooks({ window: 'window', restart: restartWith(String(keptPid)), quit: () => closeWindow(keptPid) });
-  else if (ADOPT === 'pages' || ADOPT === 'browser') server.setAppHooks({ window: 'browser', restart: restartWith(ADOPT), quit: () => process.exit(0) });
+  else if (pages || ADOPT === 'browser') server.setAppHooks({ window: pagesPid ? 'window' : 'browser', restart: restartWith(pages && !pagesPid ? 'pages' : ADOPT), quit: quitPages(pagesPid) });
   if (RESTARTING) await Promise.race([server.listening, sleep(20000)]);
   let up = false;
   for (let i = 0; i < 40 && !up; i++) { await sleep(150); up = await isLaunchpad(); }
@@ -152,9 +154,9 @@ else if (!engine) {
  * browser, and closing that tab ends the app the same way.
  */
 function runWatchingPages() {
-  let win = null;
+  let win = null, kept = pagesPid;
   const fallBack = (why) => { log(why, '- opening the default browser instead'); openInBrowser(); };
-  if (ADOPT === 'pages') log('restarted, keeping the open page');
+  if (pages) log('restarted, keeping the open page');
   else if (engine) {
     fs.mkdirSync(PROFILE, { recursive: true });
     win = spawnWindow(engine, { stdio: 'ignore', detached: already });
@@ -163,7 +165,8 @@ function runWatchingPages() {
     log(already ? 'opened another window on the running app' : 'started', `(window: ${path.basename(engine)})`);
   } else fallBack('no Chrome, Edge, Brave or Chromium found for the window');
   if (already) return void setTimeout(() => process.exit(0), 500);   // the running app keeps going; this one only opened a window
-  server.setAppHooks({ window: win ? 'window' : 'browser', restart: restartWith('pages'), quit: () => { try { win?.kill(); } catch { /* gone */ } process.exit(0); } });
+  if (win?.pid) kept = win.pid;
+  server.setAppHooks({ window: kept ? 'window' : 'browser', restart: restartWith(kept ? 'pages:' + kept : 'pages'), quit: quitPages(kept) });
 
   const GONE_MS = Number(process.env.LAUNCHPAD_GONE_MS) || 8000, NEVER_MS = 120000;
   let seen = false, emptySince = Date.now();
@@ -174,7 +177,6 @@ function runWatchingPages() {
     // Finishing the render and restoring files can outlive the last open window.
     if (server.exportActive()) return;
     log(seen ? 'window closed, stopping' : 'no window ever connected, stopping');
-    try { win?.kill(); } catch { /* already gone */ }
-    process.exit(0);
+    quitPages(kept)();
   }, 1000);
 }

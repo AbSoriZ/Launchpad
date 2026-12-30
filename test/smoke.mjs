@@ -4,6 +4,7 @@ import os from 'node:os';
 import net from 'node:net';
 import fs from 'node:fs';
 import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import zlib from 'node:zlib';
 import assert from 'node:assert/strict';
 
@@ -249,7 +250,7 @@ await test('AI only through a connected MCP agent: who is connected, the prompt,
   assert.deepEqual(Q.parseAnswer('titles', 'Sure! Here are some options:\n1. **First title**\n2. "Second title"\nLet me know if you want more.')[0].items, ['First title', 'Second title']);
   assert.equal(Q.ratingOf('I give it 7/10.'), 7); assert.equal(Q.ratingOf('15/10'), null);
   // Launchpad must never reach an AI service or read an AI key by itself
-  const root = path.resolve(path.dirname(new URL(import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1')), '..');
+  const root = fileURLToPath(new URL('..', import.meta.url));
   const sources = ['server.mjs', 'mcp-stdio.mjs', ...['lib', 'shared', 'public/js'].flatMap((d) => fs.readdirSync(path.join(root, d)).filter((f) => /\.m?js$/.test(f)).map((f) => d + '/' + f))];
   const banned = /generativelanguage|GEMINI_API_KEY|OPENAI_API_KEY|ANTHROPIC_API_KEY|api\.openai\.com|api\.anthropic\.com/;
   assert.deepEqual(sources.filter((f) => banned.test(fs.readFileSync(path.join(root, f), 'utf8'))), []);
@@ -483,7 +484,7 @@ await test('script history: older copies become reverse diffs (save, snapshot, n
     want[`_archive/history/${rr.snapshot}`] = bytes(c3 + 'Version two.\n');
     assert.deepEqual(H.verify(sdir), { ok: true, copies: 5, problems: [] });
     // the agents' helper: a snapshot from the command line, then show and verify
-    const cli = (...args) => spawnSync(process.execPath, [new URL('../tools/script-history.mjs', import.meta.url).pathname.replace(/^\/([A-Za-z]:)/, '$1'), ...args], { env: process.env, encoding: 'buffer' });
+    const cli = (...args) => spawnSync(process.execPath, [fileURLToPath(new URL('../tools/script-history.mjs', import.meta.url)), ...args], { env: process.env, encoding: 'buffer' });
     fs.writeFileSync(path.join(sdir, 'hist_en_script_v002.md'), bytes(c0 + '\r\nAn agent added this.'));
     const snapOut = cli('snapshot', path.join(sdir, 'hist_en_script_v002.md')).stdout.toString();
     assert.match(snapOut, /^Snapshot: .*hist_en_script_v002_\d{8}-\d{6}(-\d+)?\.md\n$/);
@@ -1426,6 +1427,7 @@ await test('Export final video: native full and range, archive, cancel, failure 
   const FM = path.join(base,'media','V','final-media'), JOBS = path.join(ws,'cache','export-fast');
   process.env.LAUNCHPAD_PLAYER = path.join(ws,'player');
   process.env.LAUNCHPAD_TRUSTED_PROJECTS = V;
+  const renderer = process.env.LAUNCHPAD_RENDERER; process.env.LAUNCHPAD_RENDERER = 'native';   // the job logic of the GPU exporter, on any system
   process.env.LAUNCHPAD_EXPORT_CACHE = path.join(ws,'cache');
   store.saveSettings({mediaRemaps:[{from:V,to:path.dirname(FM)}]});
 
@@ -1455,6 +1457,7 @@ const timer=setInterval(()=>{
   assert.equal(exp.videoInfo(V).layered,false);
   for(const f of ['treatments.js','timeline-model.js'])put(path.join(V,'animation','player',f),'');
   assert.equal(exp.videoInfo(V).layered,true);
+  exp.useGpu({ nvenc: true, ffmpeg: true, nvencInFfmpeg: true, name: 'Test GPU', driver: '1' }, 0);
   // never exported before: no CURRENT.json, the video's own video.json names the file
   assert.equal(exp.videoInfo(V).out, null); await assert.rejects(exp.start(V, {}), /delivery_stem/);
   put(path.join(V, 'video.json'), JSON.stringify({ delivery_stem: '../bad' })); assert.equal(exp.videoInfo(V).out, null, 'a name with a path is ignored');
@@ -1464,7 +1467,6 @@ const timer=setInterval(()=>{
   const old = new Date(Date.now() - 600e3); fs.utimesSync(master, old, old);
   put(path.join(FM, 'CURRENT.json'), JSON.stringify({ delivery_stem: 'FakeVid', language: 'en', master, sfx }));
   process.env.LAUNCHPAD_EXPORT_SCAN_ROOT = base;             // only stand-ins count as "another export" here, never a real one on this PC
-  exp.useGpu({ nvenc: true, ffmpeg: true, nvencInFfmpeg: true, name: 'Test GPU', driver: '1' }, 0);
   fs.writeFileSync(path.join(store.DATA, 'export-probe.json'), JSON.stringify({ 'Test GPU | 1': { max: 3, unlimited: false } }));
   try {
     const st=await exp.status(V);assert.equal(st.defaults.parts,1);assert.equal(st.exporter,driver);assert.equal(st.fast,true);
@@ -1502,7 +1504,7 @@ const timer=setInterval(()=>{
       await assert.rejects(exp.start(V, { force: true }), /outside the app/, 'an export an agent started by hand blocks the button');
       assert.equal((await exp.status(V)).busy?.by, 'outside');
     } finally { dummy.kill(); }
-  } finally { delete process.env.LAUNCHPAD_TRUSTED_PROJECTS; delete process.env.LAUNCHPAD_EXPORT_CACHE; delete process.env.LAUNCHPAD_PLAYER; store.saveSettings({mediaRemaps:[]}); delete process.env.FAKE_EXPORT_MODE; delete process.env.LAUNCHPAD_EXPORT_SCAN_ROOT; exp.useGpu(null); exp.reset(); }
+  } finally { if (renderer == null) delete process.env.LAUNCHPAD_RENDERER; else process.env.LAUNCHPAD_RENDERER = renderer; delete process.env.LAUNCHPAD_TRUSTED_PROJECTS; delete process.env.LAUNCHPAD_EXPORT_CACHE; delete process.env.LAUNCHPAD_PLAYER; store.saveSettings({mediaRemaps:[]}); delete process.env.FAKE_EXPORT_MODE; delete process.env.LAUNCHPAD_EXPORT_SCAN_ROOT; exp.useGpu(null); exp.reset(); }
 });
 
 // the export's time: the exporter's progress file (animation/.export-progress.json) shows an outside export like one started here, the last result stays, the next run is estimated

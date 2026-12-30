@@ -66,6 +66,9 @@ try {
   assert.ok((await editor.viewState(edit, 'Q:/WorkMedia/Topics/Clips/a.mp4')), 'the found clip can be played');
   await assert.rejects(editor.viewState(edit, 'Q:/Unknown/b.mp4'), (e) => e.status === 403 && /b\.mp4.*Settings → Workspace/.test(e.message));
   await assert.rejects(editor.viewState(edit, secret), (e) => e.status === 403);
+  for (const src of [windows, clip]) editor.run(edit, [{ op: 'replace', clip: 'C1', src }]);
+  for (const src of ['Q:/Unknown/b.mp4', 'C:/Windows/notepad.mp4', secret]) for (const c of [{ op: 'replace', clip: 'C1', src }, { op: 'add', src, start_s: 6, duration_s: 1 }])
+    assert.throws(() => editor.run(edit, [c]), /outside this video's footage/, c.op + ' ' + src);
   console.log('  ok  the project opens with its media; clips outside the workspace stay offline');
 
   // macOS writes a "._name" twin beside every file on an exFAT drive: it is newer, and no picture, sound or video.
