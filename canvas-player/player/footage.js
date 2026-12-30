@@ -40,7 +40,7 @@
   const ease = { lin: (x) => x, io: (x) => (x < 0.5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2), out: (x) => 1 - Math.pow(1 - x, 3), in: (x) => x * x * x, sm: (x) => x * x * (3 - 2 * x) };
   const slots = [], clipCache = new Map(), warned = new Set(); let tick = 0;
   if (CP.engine === 'video' && !G.CP_TREATMENTS) { console.error('[footage] the video engine needs player/treatments.js: the canvas path plays instead'); CP.engine = 'canvas'; }
-  const VIDEO = CP.engine === 'video', T = VIDEO ? G.CP_TREATMENTS(E) : null, CT = T || (G.CP_TREATMENTS ? G.CP_TREATMENTS(E) : null), filt = (F) => (CT ? CT.cssFilter(F) : ''), PRE = Math.max(0, cfg.preroll == null ? 0.45 : +cfg.preroll) || 0, LEAD = 0.04;
+  const VIDEO = CP.engine === 'video', T = VIDEO ? G.CP_TREATMENTS(E) : null, CT = T || (G.CP_TREATMENTS ? G.CP_TREATMENTS(E) : null), PRE = Math.max(0, cfg.preroll == null ? 0.45 : +cfg.preroll) || 0, LEAD = 0.04;
   // WebKit (the Mac app): every playbackRate change of a playing element costs a repeated or skipped frame, so a clip gets one steady correction from the edge of the dead band back to
   // its middle, then plays untouched. The proportional pull below (Chromium) stops at the edge and re-aims every frame: here that was 17 changes and 5 uneven frames a second.
   const WK = /AppleWebKit/.test(navigator.userAgent) && !/Chrom(e|ium)\//.test(navigator.userAgent);
@@ -82,6 +82,8 @@
       v.style.cssText = 'position:absolute;left:0;top:0;transform-origin:0 0;object-fit:fill;max-width:none;pointer-events:none'; b.appendChild(v); s.css = ''; s.vcss = '';
     } else v.style.cssText = 'position:fixed;left:0;top:0;width:16px;height:9px;opacity:0.01;pointer-events:none;z-index:-1'; // inside the page behind the canvas: parked off-screen at opacity 0, Chromium fed it only 4-7 frames/s in fullscreen (2026-12-14)
     const again = () => CP.redraw();
+    // WebKit (the Mac app) fires 'seeked' before the new frame can be drawn: a paused canvas copy of it stayed black. Repaint when the frame is really there (its callback, and a few late tries).
+    if (WK) v.addEventListener('seeked', () => { if (CP.playing) return; if (v.requestVideoFrameCallback) v.requestVideoFrameCallback(again); for (const ms of [60, 200, 500]) setTimeout(() => { if (!CP.playing) again(); }, ms); });
     v.addEventListener('seeked', again); v.addEventListener('loadeddata', again); v.addEventListener('canplay', again);
     v.addEventListener('error', () => { if (s.src) console.error('[footage] cannot play ' + s.src + (v.error ? ' (media error ' + v.error.code + (v.error.message ? ': ' + v.error.message : '') + ')' : '')); });
     if (VIDEO && CP.stage && CP.stage.frame) CP.stage.frame.appendChild(s.box); else (document.body || document.documentElement).appendChild(v); slots.push(s); return s;
@@ -191,6 +193,41 @@
   // once per frame: the wanted clips get their slots, only the clips on screen run
   let managed = -1, keepNow = null;
   function manage(t) { if (managed === CP.frameNo && keepNow) return keepNow; managed = CP.frameNo; const w = wanted(t), on = clipsAt(t), keep = new Set(w.map((k) => k.id)); for (const k of on) keep.add(k.id); for (const L of shown) keep.add(L.s.key); for (const k of w) slotFor(k, keep); for (const o of slots) if (!on.some((k) => k.id === o.key) && !prerolling.has(o.key) && !o.v.paused) o.v.pause(); return (keepNow = keep); } // shown / prerolling: video engine only (empty otherwise)
+  // ---- COLOR on a canvas: the browser's own canvas filter where there is one. WebKit has none (setting ctx.filter does nothing: exports on the Mac came out without the color settings),
+  // so there the clip is colored on a canvas of its own first: brightness and contrast with blend modes (on the GPU), the rest pixel by pixel. Same steps and clamps as treatments.js ffColor.
+  const CANVAS_FILTER = 'filter' in CanvasRenderingContext2D.prototype, tints = [];
+  function paint(ctx, img, F, sx, sy, sw, sh, dx, dy, dw, dh) {
+    const c = CT ? CT.colorOf(F) : null; if (!c) { ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh); return; }
+    if (CANVAS_FILTER) { ctx.filter = CT.cssFilter(F); ctx.drawImage(img, sx, sy, sw, sh, dx, dy, dw, dh); return; }
+    const w = Math.max(1, Math.round(dw)), h = Math.max(1, Math.round(dh));
+    while (tints.length < 2) tints.push(document.createElement('canvas').getContext('2d'));
+    for (const g of tints) { if (g.canvas.width !== w) g.canvas.width = w; if (g.canvas.height !== h) g.canvas.height = h; g.globalAlpha = 1; g.globalCompositeOperation = 'copy'; }
+    const [g, q] = tints; g.imageSmoothingEnabled = ctx.imageSmoothingEnabled; g.imageSmoothingQuality = ctx.imageSmoothingQuality; g.drawImage(img, sx, sy, sw, sh, 0, 0, w, h); tint(g, q, c, w, h);
+    ctx.drawImage(g.canvas, 0, 0, w, h, dx, dy, dw, dh);
+  }
+  function tint(g, q, c, w, h) {
+    const M = CT.colorMatrices(c);
+    if (M.length || c.invert) {
+      const im = g.getImageData(0, 0, w, h), p = im.data, L = new Float64Array(256), cl = (x) => (x < 0 ? 0 : x > 255 ? 255 : x), iv = c.invert;
+      for (let i = 0; i < 256; i++) L[i] = cl(cl(i * c.bright) * c.contrast + 127.5 * (1 - c.contrast));
+      for (let i = 0; i < p.length; i += 4) {
+        let r = L[p[i]], n = L[p[i + 1]], b = L[p[i + 2]];
+        for (const m of M) { const x = cl(m[0] * r + m[1] * n + m[2] * b), y = cl(m[3] * r + m[4] * n + m[5] * b); b = cl(m[6] * r + m[7] * n + m[8] * b); r = x; n = y; }
+        if (iv) { r = 255 * iv + r * (1 - 2 * iv); n = 255 * iv + n * (1 - 2 * iv); b = 255 * iv + b * (1 - 2 * iv); }
+        p[i] = r; p[i + 1] = n; p[i + 2] = b;
+      }
+      g.putImageData(im, 0, 0); return;
+    }
+    const fill = (op, style, a) => { g.globalCompositeOperation = op; g.globalAlpha = a; g.fillStyle = style; g.fillRect(0, 0, w, h); };
+    const times = (f) => {   // the picture x f: darkened with black, or added to itself
+      if (f < 1) return fill('source-over', '#000', 1 - f);
+      q.drawImage(g.canvas, 0, 0); g.globalCompositeOperation = 'lighter';
+      for (let r = f - 1; r > 1e-4; r -= 1) { g.globalAlpha = Math.min(1, r); g.drawImage(q.canvas, 0, 0); }
+    };
+    if (c.bright !== 1) times(c.bright);
+    if (c.contrast > 1) { const s = Math.round(127.5 * (c.contrast - 1) / c.contrast); fill('difference', '#fff', 1); fill('lighter', `rgb(${s},${s},${s})`, 1); fill('difference', '#fff', 1); times(c.contrast); }   // minus a grey, then x contrast
+    else if (c.contrast < 1) fill('source-over', 'rgb(128,128,128)', 1 - c.contrast);
+  }
   // the destination rect of a clip: its panel, resized about the centre by scale and moved by pos (fractions of the panel)
   function place(F, d) { const sc = F.scale == null ? 1 : +F.scale, po = F.pos; if (sc === 1 && !po) return d; return { x: d.x + (d.w - d.w * sc) / 2 + (po ? +po[0] * d.w : 0), y: d.y + (d.h - d.h * sc) / 2 + (po ? +po[1] * d.h : 0), w: d.w * sc, h: d.h * sc }; }
   function drawOver(ctx, t, cut, X) { // an overlay cut (track >= 2): its clips over what is already drawn; a clip without a frame right now is skipped
@@ -202,9 +239,9 @@
       else { const s = slotFor(k, keep); if (s) { sync(s, k, t); if (s.v.readyState >= 2 && s.v.videoWidth) { img = s.v; vw = s.v.videoWidth; vh = s.v.videoHeight; } } }
       if (!img) return;
       const r = view(k.F, vw, vh, X, t, R[i]), d = place(k.F, R[i]);
-      ctx.save(); if (clips.length > 1) { ctx.beginPath(); ctx.rect(R[i].x, R[i].y, R[i].w, R[i].h); ctx.clip(); } if (k.F.opacity != null) ctx.globalAlpha = Math.max(0, Math.min(1, +k.F.opacity)); { const fl = filt(k.F); if (fl) ctx.filter = fl; }   // the cut's color (treatments.js cssFilter)
-      if (k.F.fit === 'contain') { const q = Math.min(d.w / r.sw, d.h / r.sh), dw = r.sw * q, dh = r.sh * q; ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, d.x + (d.w - dw) / 2, d.y + (d.h - dh) / 2, dw, dh); }
-      else ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, d.x, d.y, d.w, d.h);
+      ctx.save(); if (clips.length > 1) { ctx.beginPath(); ctx.rect(R[i].x, R[i].y, R[i].w, R[i].h); ctx.clip(); } if (k.F.opacity != null) ctx.globalAlpha = Math.max(0, Math.min(1, +k.F.opacity)); 
+      if (k.F.fit === 'contain') { const q = Math.min(d.w / r.sw, d.h / r.sh), dw = r.sw * q, dh = r.sh * q; paint(ctx, img, k.F, r.sx, r.sy, r.sw, r.sh, d.x + (d.w - dw) / 2, d.y + (d.h - dh) / 2, dw, dh); }
+      else paint(ctx, img, k.F, r.sx, r.sy, r.sw, r.sh, d.x, d.y, d.w, d.h);
       ctx.restore();
     });
   }
@@ -222,9 +259,9 @@
       else { const s = slotFor(k, keep); if (s) { sync(s, k, t); if (s.v.readyState >= 2 && s.v.videoWidth) { img = s.v; vw = s.v.videoWidth; vh = s.v.videoHeight; } } }
       if (!img) { missing = true; if (live && canHold) { const d = R[i]; ctx.drawImage(held, d.x, d.y, d.w, d.h, d.x, d.y, d.w, d.h); } return; } // no frame now (seek / load): the last picture, not black; repaints on seeked / loadeddata
       const r = view(k.F, vw, vh, X, t, R[i]), d = place(k.F, R[i]);
-      ctx.save(); if (clips.length > 1) { ctx.beginPath(); ctx.rect(R[i].x, R[i].y, R[i].w, R[i].h); ctx.clip(); } if (k.F.opacity != null) ctx.globalAlpha = Math.max(0, Math.min(1, +k.F.opacity)); { const fl = filt(k.F); if (fl) ctx.filter = fl; }   // the cut's color (treatments.js cssFilter)
-      if (k.F.fit === 'contain') { const q = Math.min(d.w / r.sw, d.h / r.sh), dw = r.sw * q, dh = r.sh * q; ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, d.x + (d.w - dw) / 2, d.y + (d.h - dh) / 2, dw, dh); }
-      else ctx.drawImage(img, r.sx, r.sy, r.sw, r.sh, d.x, d.y, d.w, d.h);
+      ctx.save(); if (clips.length > 1) { ctx.beginPath(); ctx.rect(R[i].x, R[i].y, R[i].w, R[i].h); ctx.clip(); } if (k.F.opacity != null) ctx.globalAlpha = Math.max(0, Math.min(1, +k.F.opacity)); 
+      if (k.F.fit === 'contain') { const q = Math.min(d.w / r.sw, d.h / r.sh), dw = r.sw * q, dh = r.sh * q; paint(ctx, img, k.F, r.sx, r.sy, r.sw, r.sh, d.x + (d.w - dw) / 2, d.y + (d.h - dh) / 2, dw, dh); }
+      else paint(ctx, img, k.F, r.sx, r.sy, r.sw, r.sh, d.x, d.y, d.w, d.h);
       ctx.restore();
     });
     if (live) { if (!missing) keepPicture(ctx.canvas, W, H); else if (!canHold) heldOk = false; }
@@ -236,7 +273,7 @@
     const v = s.v, r = T.view(k.F, v.videoWidth, v.videoHeight, X, t, R), d = T.place(k.F, R); let D = d;
     if (k.F.fit === 'contain') { const q = Math.min(d.w / r.sw, d.h / r.sh), dw = r.sw * q, dh = r.sh * q; D = { x: d.x + (d.w - dw) / 2, y: d.y + (d.h - dh) / 2, w: dw, h: dh }; }
     const x0 = Math.max(D.x, panel.x), y0 = Math.max(D.y, panel.y), x1 = Math.min(D.x + D.w, panel.x + panel.w), y1 = Math.min(D.y + D.h, panel.y + panel.h);
-    return { s, key: k.id, z, r, D, clip: { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) }, op: k.F.opacity != null ? Math.max(0, Math.min(1, +k.F.opacity)) : 1, fl: T.cssFilter(k.F) };
+    return { s, key: k.id, z, r, D, clip: { x: x0, y: y0, w: Math.max(0, x1 - x0), h: Math.max(0, y1 - y0) }, op: k.F.opacity != null ? Math.max(0, Math.min(1, +k.F.opacity)) : 1, fl: T.cssFilter(k.F), F: k.F };
   }
   const hasFrame = (s, k) => !!s.v.videoWidth && (s.v.readyState >= 2 || shown.some((L) => L.s === s && L.key === k.id)); // a seeking element keeps showing its last picture
   // the base cut's clips (z 2). Returns false when nothing can show (the stage shows black instead)
@@ -286,7 +323,7 @@
     for (const L of shown.filter((x) => x.z >= 2).sort((a, b) => a.z - b.z)) {
       if (L.s.v.readyState < 2 || !(L.clip.w > 0 && L.clip.h > 0)) continue;
       ctx.save(); ctx.beginPath(); ctx.rect(L.clip.x, L.clip.y, L.clip.w, L.clip.h); ctx.clip(); ctx.globalAlpha = L.op;
-      ctx.drawImage(L.s.v, L.r.sx, L.r.sy, L.r.sw, L.r.sh, L.D.x, L.D.y, L.D.w, L.D.h); ctx.restore();
+      paint(ctx, L.s.v, L.F, L.r.sx, L.r.sy, L.r.sw, L.r.sh, L.D.x, L.D.y, L.D.w, L.D.h); ctx.restore();
     }
   }
 

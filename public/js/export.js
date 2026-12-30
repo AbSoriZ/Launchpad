@@ -119,9 +119,9 @@ export async function exportDialog(key, s, started, resume=false) {
   const rate = input(previous?.bitrate || d.bitrate, {type:'number', min:2, max:50});
   const parts = input(d.parts, {type:'number', min:1, max:16});
   const smart = s.smart && h('option',{value:'smart'},'Smart Re-Export');
-  const mode = s.fast && !previous ? h('select',
-    smart, h('option',{value:'standard'},'Standard export'),
-    h('option',{value:'full'},'Full export')) : null;
+  const mode = (s.fast || smart) && !previous ? h('select',
+    smart, h('option',{value:'standard'},s.fast ? 'Standard export' : 'Draw every frame'),
+    s.fast && h('option',{value:'full'},'Full export')) : null;
   const compositor = s.fast ? h('select',
     h('option',{value:'gpu'},s.layered ? 'Native GPU (Vulkan + OpenCL)' : 'Native scene (Vulkan)'),
     h('option',{value:'resident'},'CUDA footage (experimental)'),
@@ -188,6 +188,7 @@ export async function exportDialog(key, s, started, resume=false) {
     (mode || compositor) && h('div.encode-row',
       mode && field('Export mode',mode),
       compositor && field('Compositing',compositor)),
+    !s.fast && smart && h('span.muted','Smart copies the frames that did not change from the last MP4 at ' + s.smart.bitrate + ' Mbps and draws the others.'),
     s.fast && h('span.muted', (mode && smart ? 'Smart reuses matching frames from the last MP4 at ' + s.smart.bitrate + ' Mbps. ' : '') + (mode ? 'Standard reuses segments. Full renders every frame. ' : '') +
       'CUDA keeps supported SDR footage on the GPU through encoding. HDR, masks and custom scenes can use the standard path. Compare a range before replacing a final.'),
     h('div.location-row',field('Save in',folder), /^(Win|Mac)/.test(navigator.platform) && browse),

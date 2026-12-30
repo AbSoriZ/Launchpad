@@ -10,6 +10,7 @@
 // Launchpad provides the browser, cache folder, mixed audio and output path.
 // --parts <n>: draw n stretches at the same time, each in its own process, and join their streams without encoding again. WebKit draws one frame at a time and spends most of it waiting for
 // copies to and from the GPU, so one page leaves most of a Mac idle: with WebKit several parts are the default. Stretches meet on the two-second key frame grid of a whole export.
+// --smart <previous mp4>: copy the frames that did not change out of it and draw the others (smart-web.cjs).  --smart-index <folder>: where the record of a finished MP4's frames is kept.
 'use strict';
 const fs = require('fs'), path = require('path'), { spawn, spawnSync } = require('child_process'), { performance } = require('perf_hooks');
 const appArg = process.argv.indexOf('--app');
@@ -79,19 +80,20 @@ let browser, server, mux;
 const GOP = fps * 2, os = require('node:os');
 function partCount() {
   if (PART || args.includes('--canvas-frames')) return 1;
-  const asked = +(flag('--parts') || process.env.LP_EXPORT_PARTS || 0);
-  const auto = /webkit-driver/.test(PUPPETEER) ? Math.min(4, Math.floor(os.cpus().length / 3), Math.floor(os.totalmem() / 4e9)) : 1;
-  return Math.max(1, Math.min(8, Math.round(asked || auto), Math.floor(FRAMES / (GOP * 5)))); // a part is worth its start-up time from about ten seconds
+  return Math.max(1, Math.min(workers(), Math.floor(FRAMES / (GOP * 5)))); // a part is worth its start-up time from about ten seconds
 }
-async function renderParts(n) {
+function workers() { return Math.max(1, Math.min(8, Math.round(+(flag('--parts') || process.env.LP_EXPORT_PARTS || 0) || (/webkit-driver/.test(PUPPETEER) ? Math.min(4, Math.floor(os.cpus().length / 3), Math.floor(os.totalmem() / 4e9)) : 1)))); }
+async function renderParts(n, stretches) {
   // Two stretches per worker: a slow stretch does not leave the others waiting at the end.
   const want = Math.min(n * 2, Math.floor(FRAMES / (GOP * 5))), size = Math.ceil(FRAMES / want / GOP) * GOP, list = [];
-  for (let a = FIRST; a < END; a += size) list.push({ i: list.length, first: a, end: Math.min(END, a + size), done: 0, file: path.join(JOB, 'part-' + list.length + '.h264') });
+  if (stretches) for (const s of stretches) list.push({ i: list.length, first: s.a, end: s.b, done: 0, file: s.file = path.join(JOB, 'part-' + list.length + '.h264') });
+  else for (let a = FIRST; a < END; a += size) list.push({ i: list.length, first: a, end: Math.min(END, a + size), done: 0, file: path.join(JOB, 'part-' + list.length + '.h264') });
+  const copied = stretches ? FRAMES - list.reduce((s, p) => s + p.end - p.first, 0) : 0, began = Date.now();
   log('drawing ' + list.length + ' stretches, ' + n + ' at a time');
   const live = new Set(); let failed = null, next = 0;
-  const show = () => { const done = list.reduce((s, p) => s + p.done, 0), el = (Date.now() - T0) / 1000, f = done / el;
+  const show = () => { const drawn = list.reduce((s, p) => s + p.done, 0), done = copied + drawn, el = (Date.now() - T0) / 1000, f = drawn / Math.max(0.01, (Date.now() - (copied ? began : T0)) / 1000);
     log('frame ' + (FIRST + done - 1) + '  ' + f.toFixed(1) + ' fps  ' + Math.round((FRAMES - done) / Math.max(0.01, f)) + ' s left');
-    wp({ phase: 'render', done, fps: +f.toFixed(1), elapsed_s: Math.round(el), left_s: Math.round((FRAMES - done) / Math.max(0.01, f)) }); };
+    wp({ phase: 'render', done, fps: +f.toFixed(1), elapsed_s: Math.round(el), left_s: Math.round((FRAMES - done) / Math.max(0.01, f)), reused: copied || undefined }); };
   const one = (p) => new Promise((resolve, reject) => {
     const a = [__filename, ...(appArg > 1 ? ['--app', APP] : []), '--from', String(p.first / fps), '--to', String(p.end / fps), '--bitrate', String(BITRATE / 1e6), '--out', path.join(JOB, 'part-' + p.i + '.mp4'), '--stream', p.file, '--no-audio-render'];
     const c = spawn(process.execPath, a, { stdio: ['ignore', 'pipe', 'pipe', 'ipc'], windowsHide: true, env: Object.assign({}, process.env, { CP_EXPORT_PART: String(p.i + 1), LP_RENDER_CACHE: path.join(JOB, 'work-' + p.i) }) });
@@ -102,18 +104,40 @@ async function renderParts(n) {
     c.on('close', (code) => { live.delete(c); if (code) return reject(new Error('part ' + (p.i + 1) + ': ' + (err.trim().split('\n').find((x) => /export/.test(x)) || err.trim() || 'ended with ' + code).slice(0, 600))); p.done = p.end - p.first; show(); resolve(); });
   });
   const worker = async () => { while (!failed && next < list.length) { try { await one(list[next++]); } catch (e) { if (!failed) { failed = e; for (const c of live) if (c.connected) c.disconnect(); } } } };
-  await Promise.all(Array.from({ length: n }, worker));
+  await Promise.all(Array.from({ length: Math.min(n, list.length) }, worker));
   if (failed) throw failed;
   wp({ phase: 'join', done: FRAMES });
   return list.map((p) => p.file);
 }
 const cleanup = async () => { try { if (browser) await browser.close(); } catch (e) { /* ignore */ } try { if (server) server.kill(); } catch (e) { /* ignore */ } try { if (mux) mux.kill(); } catch (e) { /* ignore */ } };
+// ---- Smart Re-Export ----
+const SMART_DIR = flag('--smart-index'), WHOLE = !PART && FIRST === 0 && END === TOTAL && !args.includes('--canvas-frames'), smart = require('./smart-web.cjs');
+const describe = () => smart.describe({ app: APP, plan: JSON.parse(fs.readFileSync(PLAN, 'utf8')), cfg: CFG, W, H, fps, bitrate: BITRATE, total: TOTAL, chrome: /webkit-driver/.test(PUPPETEER) ? 'webkit' : (() => { try { const s = fs.statSync(CHROME); return s.size + '/' + Math.round(s.mtimeMs); } catch (e) { return CHROME; } })() });
+let frameInfo = null, reused = 0;
+function smartPlan(file) { // the runs of an export that copies from `file`; null (with the reason in the log) when it has to be drawn whole
+  try {
+    if (!frameInfo) throw new Error('this video\'s frames could not be described');
+    if (frameInfo.scope === 'none') throw new Error(frameInfo.why);
+    const old = smart.load(SMART_DIR, file, frameInfo, fps), pk = smart.packets(file, old.length, fps), fd = fs.openSync(file, 'r');
+    try {
+      const runs = smart.runs(smart.match(old, frameInfo.keys, pk, (k) => !!smart.sets(smart.read(fd, pk[k]))), GOP, GOP * 15), n = runs.reduce((s, r) => s + (r.old < 0 ? 0 : r.b - r.a), 0);
+      if (n < FRAMES * 0.1) throw new Error('only ' + n + ' of ' + FRAMES + ' frames are unchanged' + (frameInfo.why ? ' (' + frameInfo.why + ')' : ''));
+      log('Smart Re-Export: ' + n + ' frames reused of ' + FRAMES); reused = n; return { file, pk, runs };
+    } finally { fs.closeSync(fd); }
+  } catch (e) { log('Smart Re-Export unavailable, drawing every frame: ' + e.message); return null; }
+}
+function remember() { // what this MP4's frames were made of, for the next export; not when something changed while it was drawn
+  if (!frameInfo || !SMART_DIR) return;
+  try { const now = describe(); if (now.stamp !== frameInfo.stamp || now.keys.some((k, i) => k !== frameInfo.keys[i])) throw new Error('something changed while it was drawn'); smart.save(SMART_DIR, OUT, now, fps); }
+  catch (e) { log('no frame record for the next Smart Re-Export: ' + e.message); }
+}
 async function finishFile(secs, frames, encoder) {
   const pr = spawnSync(FFMPEG.replace(/ffmpeg(\.exe)?$/i, 'ffprobe'), ['-v', 'error', '-count_packets', '-show_entries', 'stream=codec_name,codec_type,width,height,r_frame_rate,nb_read_packets,duration', '-of', 'compact=p=0', OUT], { encoding: 'utf8' });
   log('done: ' + OUT + '  (' + (fs.statSync(OUT).size / 1e6).toFixed(1) + ' MB, ' + frames + ' frames in ' + secs.toFixed(1) + ' s = ' + (frames / secs).toFixed(1) + ' fps, encoder ' + encoder + ')');
   { const n = /codec_type=video.*nb_read_packets=(\d+)/.exec(pr.stdout || ''); if (n && +n[1] !== frames) throw new Error('the file has ' + n[1] + ' frames, expected ' + frames); }
   log((pr.stdout || '').trim().replace(/\n/g, '\n  '));
-  { const el = (Date.now() - T0) / 1000; wp({ phase: 'done', done: FRAMES, elapsed_s: Math.round(el), fps: +(FRAMES / el).toFixed(1), left_s: 0, ended_at: new Date().toISOString(), bytes: fs.statSync(OUT).size }); }
+  remember();
+  { const el = (Date.now() - T0) / 1000; wp({ phase: 'done', done: FRAMES, elapsed_s: Math.round(el), fps: +(FRAMES / el).toFixed(1), left_s: 0, reused: reused || undefined, ended_at: new Date().toISOString(), bytes: fs.statSync(OUT).size }); }
   await cleanup(); if (!args.includes('--keep')) fs.rmSync(JOB, { recursive: true, force: true });
 }
 // A cancel ends this process only (not on Windows, where the whole tree goes): close the page, the server and the muxer with it, or they hold the unfinished file.
@@ -134,6 +158,24 @@ if (process.platform !== 'win32') process.once('SIGTERM', () => { try { if (mux)
     mux = spawn(FFMPEG, mArgs, { stdio: ['pipe', 'ignore', 'pipe'] }); mux.stderr.on('data', (d) => { mErr += d; });
     muxDone = new Promise((res, rej) => { mux.on('error', rej); mux.on('close', (c) => (c ? rej(new Error('ffmpeg mux exited ' + c + ': ' + mErr.slice(-500))) : res())); });
     mux.stdin.on('error', (e) => { pipeErr = e; });
+  }
+  if (WHOLE && SMART_DIR) try { frameInfo = describe(); if (frameInfo.why) log('frame record: ' + frameInfo.why); } catch (e) { log('no frame record: ' + e.message); }
+  const copy = WHOLE && SMART_DIR && flag('--smart') ? smartPlan(path.resolve(flag('--smart'))) : null;
+  if (copy) {
+    const t0 = performance.now(), { once } = require('node:events'), draw = copy.runs.filter((r) => r.old < 0);
+    if (draw.length) await renderParts(workers(), draw);
+    startMux('tv', { m: 'bt709', p: 'bt709', tr: 'bt709' });
+    const put = async (b) => { if (pipeErr) throw pipeErr; if (!mux.stdin.write(b)) await Promise.race([once(mux.stdin, 'drain'), muxDone]); };
+    const fd = fs.openSync(copy.file, 'r');
+    try {
+      for (const r of copy.runs) {
+        if (r.old < 0) { for await (const b of fs.createReadStream(r.file, { highWaterMark: 1 << 20 })) await put(b); continue; }
+        for (let k = r.old, end = r.old + r.b - r.a; k < end;) { const l = []; for (let n = 0; k < end && n < 1 << 20; k++) { const b = smart.annexb(smart.read(fd, copy.pk[k])); l.push(b); n += b.length; } await put(Buffer.concat(l)); }
+      }
+    } finally { fs.closeSync(fd); }
+    mux.stdin.end(); await muxDone; mux = null;
+    if (smart.sameSets(OUT, FRAMES, fps)) return finishFile((performance.now() - t0) / 1000, FRAMES, 'H.264 copied where unchanged');
+    log('Smart Re-Export unavailable, drawing every frame: the encoder\'s settings differ from the previous MP4'); fs.rmSync(OUT, { force: true }); reused = 0; mErr = '';
   }
   const PARTS = partCount();
   if (PARTS > 1) {

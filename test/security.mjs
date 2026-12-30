@@ -83,14 +83,14 @@ try {
  assert.equal((await changeRoots(request,true)).status,200);
  const bridge=stdio();
  assert.ok((await bridge(init())).result.serverInfo);
- assert.equal((await bridge(rpc('tools/list'))).result.tools.length,36);
+ assert.equal((await bridge(rpc('tools/list'))).result.tools.length,37);
  await post({action:'stdio',level:'off'});
  assert.equal((await bridge(init())).error.code,-32001);
  assert.equal((await bridge(rpc('resources/read',{uri:'launchpad://guide'}))).error.code,-32001);
  assert.equal((await stdio(['--builtin-edit'])(init())).error.code,-32001);
  await post({action:'stdio',level:'full'});
  assert.ok((await bridge(init())).result.serverInfo);
- assert.equal((await bridge(rpc('tools/list'))).result.tools.length,36);
+ assert.equal((await bridge(rpc('tools/list'))).result.tools.length,37);
  const data=await bridge(call('app_status'));
  assert.equal(JSON.parse(data.result.content[0].text).app_running,true);
  const project=await bridge(call('create_project',{name:'Permission test'}));
@@ -130,7 +130,7 @@ try {
  await post({action:'stdio',level:'off'});
  assert.equal((await bridge(rpc('resources/list'))).error.code,-32001);
  await post({action:'stdio',level:'full'});
- assert.equal((await bridge(rpc('tools/list'))).result.tools.length,36);
+ assert.equal((await bridge(rpc('tools/list'))).result.tools.length,37);
  const inside=path.join(tmp,'allowed'),other=path.join(tmp,'separate');
  fs.mkdirSync(inside);fs.mkdirSync(other);
  assert.ok(contains(inside,path.join(inside,'new','file')));

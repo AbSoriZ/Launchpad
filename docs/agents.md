@@ -35,8 +35,35 @@ To try a direct edit, switch to **Editor** for the test project, apply the chang
 
 Select the note to verify the result. Try Undo and Redo. For a larger edit, request a plan, approve one change at a time and play through the cut with sound before moving on.
 
+## Edits, never rebuilds
+
+An agent changes the timeline you have. It may not delete the clips and put its own list in their place: Launchpad refuses a step, or an hour of steps, that throws away a large part of a finished timeline, and nothing changes. Your own edits are not limited. A new cut of the whole video belongs on a new timeline.
+
+Only what is lost counts. Moving a segment (`cut`, then `paste`) or closing an empty stretch is not limited. When you ask for a change larger than the limit yourself, the agent sends your request in `creator_asked`; it appears in the undo history. The limit of a single step stays.
+
+| To | Command |
+| --- | --- |
+| Take a segment out and close the gap | `remove {from_s, to_s}` |
+| Move a segment | `ripple` to make room, `cut`, `paste`, then `ripple` to close the empty stretch |
+| Insert or remove time | `ripple` |
+| Swap the footage of one shot | `replace` |
+| Change a whole track's volume | `audio_track` |
+| Add, rename, move or delete a chapter | `chapter_add`, `chapter_set`, `chapter_delete` |
+
 ## Use the request queue
 
 For an external agent to answer **Ask AI** requests, it needs **Editor** with **All projects** or **Full access**. Only grant that scope to a trusted client. Copy the responder prompt from Launchpad, paste it into the connected agent and leave that session running. Built-in jobs receive temporary tools for the assigned timeline. Your provider software has its own OS permissions.
 
 If a request stays pending, check that the agent is connected, the responder is active and the permission scope covers the queue. If you moved the application during an update, copy its new script path. To stop using an external agent, choose **Disabled**, apply the setting, and close the client session. Review pending jobs separately.
+
+## Smart Re-Export and a project's own graphics code
+
+`export_video` uses Smart Re-Export by default. On the Mac and other WebCodecs platforms it reuses a frame when the clips on screen, their files, the settings and the project's own code are the same as in the previous MP4. `export_status` shows `copiedFrames`, or `smartFallback` with the reason when every frame had to be drawn.
+
+Code named in `player.config.js` → `project` receives the time of the whole video, so Launchpad cannot tell by itself whether a graphic would look the same after its clip moved. When every frame depends only on the clips on screen and the time since they started, say so in a comment in each file:
+
+```js
+/* launchpad:clip-time */
+```
+
+Do not add it to code that reads the video's own time or frame number, other clips, a clock or random numbers. Without it, simple code keeps its frames only where they were, and code that reads the plan reuses nothing.

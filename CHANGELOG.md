@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Any sound file can go on a sound track: MP3, M4A, Opus, AIFF, a video's sound, any sample rate. Launchpad makes a WAV of it by itself and leaves the original alone. A file the preview cannot decode is played from a WAV copy. Before, some FLAC files were silent on Mac with no message.
+- A sound that cannot be played shows a message with its name.
+- Graphics that copy the video under them, such as a card with a live photo, show it in the preview. Before, the photo and tinted background could be empty (or black after a jump in the Mac app) while the exported video was right.
+- The open preview reloads when a video's own graphics code or pictures (its `project` folder) change. Before, a new graphic stayed invisible until the project was opened again.
+- Mac: brightness, contrast and the other color settings of a clip now show in exported videos. WebKit has no canvas filters, so exports left them out while the preview showed them. Blurred areas in the preview now keep the clip's color settings too. Export affected videos again.
+- Mac: opening Launchpad while an export runs outside the app shows its window. Before, it could bring up a hidden export helper with no window, and quitting that stopped the export. The helpers no longer show in the Dock.
+- Agents can no longer rebuild a finished timeline. A step, or an hour of steps, that deletes, replaces or moves a large part of the clips one by one, or removes over a third of the video, is refused and changes nothing. Your own edits and new timelines are not limited.
+- That limit counts only what is lost. Moving a segment with `cut` and `paste`, or closing an empty stretch, no longer counts as removing it, and a cut that is never pasted still does. For a larger change you asked for, the agent sends your request (`creator_asked`): it is kept in the undo history and raises the hourly limit. One step still cannot throw away a large part of the video, and a rebuild is still refused.
+- Agents can remove a thumbnail they or you no longer need with `remove_thumbnail`. The chosen one is refused, and the picture goes to Launchpad's trash folder.
+- New timeline commands for agents: `remove` takes a segment out and closes the gap in one step; `chapter_add`, `chapter_set` and `chapter_delete` manage chapters without moving a clip.
 - An open Script page follows the newest version: when another program saves a newer `_vNNN` file, the page switches to it by itself, or shows a notice while a text box is open. An older version you picked no longer stays pinned after a newer one arrives.
 - A **Home** button in the top bar, to the left of File, returns to all your projects from any project or timeline, on Windows, Mac and Linux.
 - The Mac app shows Launchpad's menus once, in the menu bar at the top of the screen. The window no longer repeats File, Edit and View.
@@ -14,6 +24,7 @@
 - A project with its own scripts for titles, subtitles or graphics asks once, when it opens or is exported, whether you trust it. Before, its graphics stayed hidden unless an environment variable was set.
 - Playback in the Mac app no longer stutters: clips keep a steady speed instead of being re-aimed at the sound on every frame, and in Low Power Mode the clips after the first one start as they should.
 - Export is faster in the Mac app: it draws several stretches of the video at the same time and copies finished frames from the graphics chip without unpacking them on the processor. The picture is unchanged.
+- **Smart Re-Export** works in the Mac app and wherever WebCodecs draws the export. After a small change it copies the frames that stayed the same out of the previous MP4, also when they moved to another time, and draws only the rest. The first export after this update still draws everything.
 - Cancelling an export on a Mac or Linux also ends its helper programs, so no unfinished MP4 stays behind.
 - Export mixes timeline audio with FFmpeg 8 and newer.
 - Exported video streams state BT.709 limited range, matching the file's tags.

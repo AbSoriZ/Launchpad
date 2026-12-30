@@ -405,7 +405,21 @@ final class Renderer: NSObject, NSApplicationDelegate, WKNavigationDelegate, WKS
     out.write(data)
   }
 
+  /// Opening Launchpad while an export runs: macOS finds this hidden program first (same app) and would show no window.
+  /// The real window comes to the front, or a new Launchpad opens beside the export.
+  func applicationShouldHandleReopen(_ sender: NSApplication, hasVisibleWindows: Bool) -> Bool {
+    let me = Bundle.main
+    if let id = me.bundleIdentifier, let real = NSRunningApplication.runningApplications(withBundleIdentifier: id).first(where: { $0.activationPolicy == .regular && $0.processIdentifier != getpid() }) {
+      real.activate(options: [.activateAllWindows, .activateIgnoringOtherApps])
+    } else if me.bundlePath.hasSuffix(".app") {
+      let open = Process(); open.executableURL = URL(fileURLWithPath: "/usr/bin/open"); open.arguments = ["-n", me.bundlePath]
+      open.standardOutput = FileHandle.nullDevice   // stdout is the exporter's line
+      try? open.run()
+    }
+    return false
+  }
   func applicationDidFinishLaunching(_ note: Notification) {
+    NSApp.setActivationPolicy(.accessory)   // set again here: before the launch ends macOS puts back the bundle's own kind, a normal app in the Dock
     config.userContentController.addScriptMessageHandler(self, contentWorld: .page, name: "lp")
     // What a page cannot be asked afterwards: its errors, and files that failed to load.
     let report = """

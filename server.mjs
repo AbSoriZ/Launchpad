@@ -232,7 +232,7 @@ route('POST', '/api/editor/:id/save', async ctx=>{
   json(ctx.res,result);
 });
 route('POST', '/api/editor/:id/copy', async ctx => json(ctx.res, editor.copyTimeline(editor.resolve(ctx.p.id), await ctx.body())));
-route('POST', '/api/editor/:id/run', async (ctx) => { const b = await ctx.body(); json(ctx.res, editor.run(editor.resolve(ctx.p.id), b.commands, { closeNote: b.closeNote === true, by: String(b.by || 'Creator').slice(0, 60) })); });
+route('POST', '/api/editor/:id/run', async (ctx) => { const b = await ctx.body(); json(ctx.res, editor.run(editor.resolve(ctx.p.id), b.commands, { closeNote: b.closeNote === true, asked: b.asked, by: String(b.by || 'Creator').slice(0, 60), ...(b.agent === true ? { agent: true } : {}) })); });
 // the editor's link to the AI (lib/edit-ask.mjs through lib/ai.mjs): a note or an "Ask AI" button becomes a request the responder gets at once
 route('POST', '/api/editor/:id/ask', async (ctx) => json(ctx.res, { request: ai.askEdit(editor.resolve(ctx.p.id), await ctx.body()), ai: ai.status() }, 201));
 route('POST', '/api/editor/:id/ask/:rid/cancel', (ctx) => { ai.cancelEdit(ctx.p.rid); json(ctx.res, { ok: true, ai: ai.status() }); });

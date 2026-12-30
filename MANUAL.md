@@ -92,6 +92,8 @@ Compare the answer with playback. To request edits through the **Ask AI** queue,
 3. Choose **Export**. A project with its own scripts for titles, subtitles or graphics asks once whether you trust it, here or when it opens; until then those graphics stay hidden. If prompted, check the path before choosing **Confirm destination**. For an existing file, **Archive and export** keeps the previous file alongside the new one. You can also choose a different name.
 4. Keep Launchpad running until export finishes. Play the MP4 in another player to check the picture, sound and ending.
 
+After a small change, **Export mode → Smart Re-Export** copies the frames that stayed the same from the previous MP4 and draws the others. It appears when the previous MP4 is still in its folder or in `_archive`, and the bitrate is the same. When it cannot be used, every frame is drawn.
+
 ## Back up or move a project
 
 **Save** writes the current timeline. **Save As…** creates a separate version and lets you change the frame size. Check framing and graphics after changing shape. **Settings → Recovery** controls snapshots of changed drafts. Save important versions separately.

@@ -54,6 +54,9 @@
   function evict() {
     for (const [k, e] of lru) { if (cacheBytes <= CACHE_BYTES) break; if (!e.buf) continue; lru.delete(k); cacheBytes -= e.bytes; }
   }
+  // a sound that cannot be played is never just silent: Launchpad says which one, once per file
+  const told = new Set();
+  function silent(url, why) { if (told.has(url)) return; told.add(url); try { const f = G.parent.__lpSoundError; if (typeof f === 'function') f(why); } catch (e) { /* another origin */ } }
   class WavFile {
     constructor(url, scale, rate) {
       this.url = url; this.head = null; this.info = null; this.scale = scale || 1; this.rate = rate;
@@ -61,9 +64,11 @@
       this.cf = this.whole ? 2 ** 40 : CHUNK;                    // frames per chunk
     }
     async decodeWhole() {
-      const r = await fetch(this.url, { cache: 'no-store' });
-      if (!r.ok) throw new Error(this.url + ': HTTP ' + r.status);
-      const buf = await new OfflineAudioContext(1, 1, this.rate).decodeAudioData(await r.arrayBuffer());
+      const get = async (u) => { const r = await fetch(u, { cache: 'no-store' }); if (!r.ok) throw new Error(this.url + ': HTTP ' + r.status); return new OfflineAudioContext(1, 1, this.rate).decodeAudioData(await r.arrayBuffer()); };
+      let buf;
+      try { buf = await get(this.url); } catch (e) {      // this browser cannot decode the file (WebKit refuses some FLACs): the server's WAV of it
+        try { buf = await get(this.url + (this.url.includes('?') ? '&' : '?') + 'pcm=1'); } catch (e2) { throw new Error(decodeURIComponent(this.url.split('/').pop()) + ' cannot be played: ' + (e.message || e)); }
+      }
       if (this.scale !== 1) for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) d[i] *= this.scale; }
       return buf;
     }
@@ -97,7 +102,7 @@
         e.buf = decode(h, raw, b - a, this.scale); e.bytes = (b - a) * h.ch * 4; e.done = true; cacheBytes += e.bytes; evict();
         return e.buf;
       });
-      e.p.catch((err) => { lru.delete(key); console.error('[livemix] ' + err.message); });
+      e.p.catch((err) => { lru.delete(key); console.error('[livemix] ' + err.message); silent(this.url, err.message); });
       lru.set(key, e);
       return e.p;
     }

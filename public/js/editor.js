@@ -344,6 +344,7 @@ function mountEditor(root, id, { project }) {
   }
   /** The player's live mix takes the sound exactly as the timeline shows it (an edit sounds at once; the generator's clip list follows later). */
   let liveSeq = 0;
+  window.__lpSoundError = (why) => toast('A sound is silent: ' + why, 'bad');   // livemix.js: a sound file it cannot load or decode
   window.__lpAudioLive = () => api.get(`/api/editor/${id}/audio-live`);   // a player page that (re)loads starts from this list, not the file on disk (livemix.js)
   let liveRev = '', liveDone = 0;   // the newest list asked for wins; the same list twice is set once
   async function pushLive() { const n = ++liveSeq; try { const m = MIX(); if (!m?.setDoc) return; const doc = await api.get(`/api/editor/${id}/audio-live`); if (doc && n > liveDone && (doc.live_rev !== liveRev || m.doc !== m.__lpDoc)) { liveDone = n; liveRev = doc.live_rev; await m.setDoc(doc); m.__lpDoc = m.doc; } } catch { /* the player keeps its list */ } }

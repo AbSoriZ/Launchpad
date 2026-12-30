@@ -10,7 +10,7 @@
    says so with CP.liveLayers (api.js: [{id, backdrop: true}] while it is on screen); on those frames the picture on screen is first drawn into #gfx with the same rects (footage.js
    drawShown: drawImage from the visible, fully decoding elements, plus #cv), then the hooks run unchanged, so #gfx is opaque and equals the canvas engine's frame. The video layers are
    lifted above it at opacity 0.004 meanwhile, so the compositor keeps drawing and feeding them.
-   GUARD: while the hooks run, the #gfx context reports a non-normal globalCompositeOperation, a filter, getImageData or a drawImage of #gfx itself. On a transparent frame that is an
+   GUARD: while the hooks run, the #gfx context reports a non-normal globalCompositeOperation, a filter, getImageData or a drawImage of #gfx (into itself or into any other canvas). On a transparent frame that is an
    undeclared blend: the frame is drawn again with its backdrop at once, logged once per set of live layer ids (console + CP.stage.flags), and later frames keep the backdrop until a
    frame's hooks no longer blend. A mistake costs one frame's extra drawing, never a wrong picture. */
 (function (G) {
@@ -45,6 +45,9 @@
     const d = Object.getOwnPropertyDescriptor(P2, prop); if (!d || !d.set) continue;
     Object.defineProperty(gx, prop, { configurable: true, get() { return d.get.call(this); }, set(v) { if (armed && v !== normal && !tripped) tripped = prop + " '" + v + "'"; d.set.call(this, v); } });
   }
+
+  // a graphic may also copy the picture into a canvas of its OWN (a card's live photo, a tinted background): that read happens on another context, so it is watched on the prototype
+  { const f = P2.drawImage; P2.drawImage = function (a) { if (armed && a === gfx && !tripped) tripped = 'a copy of the picture'; return f.apply(this, arguments); }; }
 
   const flags = [], logged = new Set(); let learned = false, gfxOn = false, cvOn = true, lastBack = false;
   const show = (el, on) => { el.style.display = on ? 'block' : 'none'; };

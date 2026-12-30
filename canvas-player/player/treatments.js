@@ -137,5 +137,5 @@
     if (c.invert) { const a = r6(c.invert), e = "clip(" + r6(255 * a) + "+val*" + r6(1 - 2 * a) + "\\,0\\,255)"; f += ",lutrgb=r='" + e + "':g='" + e + "':b='" + e + "'"; }
     return f;
   }
-  return { ease, zoomAt, view, panels, place, blurBoxes, blurNeed, blurRegion, COLOR, colorOf, cssFilter, ffColor };
+  return { ease, zoomAt, view, panels, place, blurBoxes, blurNeed, blurRegion, COLOR, colorOf, colorMatrices, cssFilter, ffColor };
 });

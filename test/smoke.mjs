@@ -128,6 +128,15 @@ await test('MCP: add a thumbnail to an existing project and choose it', async ()
   assert.equal(store.getProject(p.id).thumbnails.length, 2);
 });
 
+await test('MCP: remove a thumbnail, but never the chosen one', async () => {
+  const p = store.createProject({ name: 'Thumb cleanup' });
+  for (let i = 0; i < 3; i++) store.addThumbnail(p.id, { buffer: makePng(64, 36), filename: 'x.png' });   // A B C, A chosen
+  await assert.rejects(call('remove_thumbnail', { project_id: p.id, label: 'A' }), /chosen one/);
+  await assert.rejects(call('remove_thumbnail', { project_id: p.id, label: 'Z' }), /No thumbnail labelled/);
+  assert.deepEqual(await call('remove_thumbnail', { project_id: p.id, label: 'b' }), { removed: 'B', left: ['A', 'C'], chosen: 'A' });
+  assert.deepEqual(store.getProject(p.id).thumbnails.map((t) => t.label), ['A', 'C']);
+});
+
 await test('wrong input cannot break or leak a project', async () => {
   const before = store.getProject(projectId);
   // A crafted thumbnail entry must not replace the real one (it used to let get_thumbnail read any file).
@@ -1547,6 +1556,13 @@ await test('editor: the Premiere commands, one test each: files before and after
   for (const line of out.split('\n').filter((l) => /FAIL/.test(l))) console.log('      ' + line.trim());
   assert.equal(r.status, 0, out.slice(-2000));
 });
+await test('editor: an agent can edit a finished timeline but never rebuild it (test/rebuild-guard.mjs, its own process)', async () => {
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./rebuild-guard.mjs', import.meta.url))], { env: { ...process.env, LAUNCHPAD_TEST_TMP: process.env.LAUNCHPAD_TEST_TMP || path.dirname(tmp) }, encoding: 'utf8', timeout: 120e3, windowsHide: true });
+  const out = (r.stdout || '') + (r.stderr || '');
+  for (const line of out.split('\n').filter((l) => /FAIL/.test(l))) console.log('      ' + line.trim());
+  assert.equal(r.status, 0, out.slice(-2000));
+});
 
 await test('paths from another computer are found in the workspace folders (test/workspace-paths.mjs, its own process)', async () => {
   const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
@@ -1563,6 +1579,28 @@ await test('Preview searches YouTube with plain errors and no retries (test/yout
 await test('a workspace project exports from links to its media, once trusted (test/workspace-export.mjs, its own process)', async () => {
   const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
   const r = spawnSync(process.execPath, [fileURLToPath(new URL('./workspace-export.mjs', import.meta.url))], { env: { ...process.env, LAUNCHPAD_TEST_TMP: process.env.LAUNCHPAD_TEST_TMP || path.dirname(tmp) }, encoding: 'utf8', timeout: 90e3, windowsHide: true });
+  assert.equal(r.status, 0, ((r.stdout || '') + (r.stderr || '')).slice(-2000));
+});
+
+await test('brightness, contrast and the other color settings reach an export drawn by WebKit (test/canvas-color.mjs, its own process)', async () => {
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./canvas-color.mjs', import.meta.url))], { encoding: 'utf8', timeout: 60e3, windowsHide: true });
+  assert.equal(r.status, 0, ((r.stdout || '') + (r.stderr || '')).slice(-2000));
+});
+await test('a card that copies the picture under it gets the picture in the live player (test/graphics-backdrop.mjs, its own process)', async () => {
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./graphics-backdrop.mjs', import.meta.url))], { encoding: 'utf8', timeout: 60e3, windowsHide: true });
+  assert.equal(r.status, 0, ((r.stdout || '') + (r.stderr || '')).slice(-2000));
+});
+await test('any kind of sound file goes on a track and is heard (test/audio-formats.mjs, its own process)', async () => {
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./audio-formats.mjs', import.meta.url))], { encoding: 'utf8', timeout: 60e3, windowsHide: true });
+  assert.equal(r.status, 0, ((r.stdout || '') + (r.stderr || '')).slice(-2000));
+});
+
+await test('Smart Re-Export reuses only unchanged frames and copies them exactly (test/smart-export.mjs, its own process)', async () => {
+  const { spawnSync } = await import('node:child_process'), { fileURLToPath } = await import('node:url');
+  const r = spawnSync(process.execPath, [fileURLToPath(new URL('./smart-export.mjs', import.meta.url))], { env: { ...process.env, LAUNCHPAD_TEST_TMP: process.env.LAUNCHPAD_TEST_TMP || path.dirname(tmp) }, encoding: 'utf8', timeout: 90e3, windowsHide: true });
   assert.equal(r.status, 0, ((r.stdout || '') + (r.stderr || '')).slice(-2000));
 });
 

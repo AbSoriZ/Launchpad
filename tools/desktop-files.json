@@ -24,6 +24,7 @@
   "canvas-player/scripts/config.cjs",
   "canvas-player/scripts/serve.cjs",
   "canvas-player/tools/export.cjs",
+  "canvas-player/tools/smart-web.cjs",
   "canvas-player/tools/webkit-driver.cjs",
   "lib/access.mjs",
   "lib/actions.mjs",

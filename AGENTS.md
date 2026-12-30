@@ -4,7 +4,7 @@ Launchpad is a local desktop video editor for Windows, macOS and Linux. Keep the
 
 ## Editing a video instead of the app
 
-Before changing a timeline through Launchpad, read [MANUAL.md](MANUAL.md), [docs/agents.md](docs/agents.md) and the full description of the `edit_command` tool. Add or remove time with `ripple`, which moves every sync-locked track together. Keep sounds linked and use `pin` for graphics that must follow a clip. Avoid moving clips one by one.
+Before changing a timeline through Launchpad, read [MANUAL.md](MANUAL.md), [docs/agents.md](docs/agents.md) and the full description of the `edit_command` tool. **Never rebuild an existing timeline** by deleting its clips and adding your own list, from a script or by hand: Launchpad refuses it. If a command is missing, add it to Launchpad instead of working around it. Take a segment out with `remove`. Add or remove time with `ripple`, which moves every sync-locked track together. Keep sounds linked and use `pin` for graphics that must follow a clip. Avoid moving clips one by one.
 
 ## Find the change
 
@@ -20,13 +20,16 @@ Read [SECURITY.md](SECURITY.md) before changing file access, automation or trans
 
 Use disposable projects. For manual checks, set `LAUNCHPAD_DATA` to a new temporary directory outside the checkout, choose an unused `LAUNCHPAD_PORT`, and set `LAUNCHPAD_BUILTIN_AI=off` before running `node app.mjs`. Avoid sending test commands to an open user session.
 
+- For MP4 export on the Mac and other WebCodecs platforms, start in `canvas-player/tools/export.cjs`. `canvas-player/tools/smart-web.cjs` decides which frames Smart Re-Export may reuse: anything new that changes a frame's picture has to be part of its key or stamp.
+
 ## Verify the change
 
 Run the focused tests for what changed. Add regression coverage for fixed behavior.
 
 | Area | Commands |
 | --- | --- |
-| Timeline and browser interactions | `node test/editor-commands.mjs`, `node test/tooltips.mjs` |
+| Timeline and browser interactions | `node test/editor-commands.mjs`, `node test/rebuild-guard.mjs`, `node test/tooltips.mjs`, `node test/graphics-backdrop.mjs` (Mac), `node test/audio-formats.mjs` |
+| Export | `node test/smart-export.mjs`, `node test/workspace-export.mjs` |
 | Media and transfer | `node test/media-import.mjs`, `node test/project-zip.mjs`, `node test/transfer.mjs` |
 | Access and desktop integration | `node test/security.mjs`, `node test/desktop-safety.mjs` |
 | Full smoke suite | `npm test` |
