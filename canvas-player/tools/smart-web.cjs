@@ -3,11 +3,12 @@
 //   key    = the clips on screen (their fields, their files' size and date, the frame within the clip, the clip's length)
 //   stamp  = everything else a frame depends on: the player, this exporter, the project's own code and assets, the settings, the encoder
 // PROJECT CODE (player.config.js: project, flat/, scenes2d/, sets2d/, explainer/) is asked for more, because its hooks are given the time of the whole video:
-//   - every file says "launchpad:clip-time" in a comment: each frame depends only on the clips on screen and the time since they started. Frames are reused also after they moved.
+//   - every file says "launchpad:clip-time" in a comment: each frame depends only on the clips, graphics-plan entries and chapter cards on screen and the time since they started.
+//     Frames are reused also after they moved.
 //   - otherwise, code that cannot be seen to look past (t, cut, X) keeps its frames only where they were; code that reads the plan, other clips, a clock or random numbers reuses nothing.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), { createHash } = require('crypto'), { spawnSync } = require('child_process');
-const VERSION = 1, ENGINE = 'web', MARK = /launchpad:clip-time\b/;
+const VERSION = 2, ENGINE = 'web', MARK = /launchpad:clip-time\b/;
 const LOOKS = /\bCP\s*\.\s*(?:plan|cuts|overlays|cutAt|footage|frameNo|lastKind|preview|playing|stage|_x)\b|\boverlays\b(?!At)|\.\s*(?:clipList|clipsAt|clipsOf|start_s|end_s)\b|Math\s*\.\s*random|\bDate\b|\bperformance\b|\bcrypto\b|\bfetch\b|loadJSON|XMLHttpRequest|\bSCENE\b|\bRFX|\bKIT|localStorage|\bCP\s*\[|\.\.\//;
 const sha = (x) => createHash('sha256').update(typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)).digest('hex');
 const stat = (f) => { try { return fs.statSync(f); } catch (e) { return null; } };
@@ -40,14 +41,34 @@ function project(app, cfg) {
   return { scope, why, hash: sha(files) };
 }
 
+// GRAPHICS THAT ARE NOT CLIPS: the entries of the graphics plan and the chapter cards. A frame's key has the ones on screen: what they say, how far into them it is, their length, where
+// their neighbours are (a pair of graphics may be drawn together) and a card's place among the cards (its number). NEAR: how far before and after its own time a graphic may draw.
+const NEAR = 2;
+function graphics(app, cfg, plan, fps) {
+  let file = cfg.graphicsPlan ? path.resolve(app, cfg.graphicsPlan) : null, list = [];
+  if (!file) { const d = path.join(app, '..', 'storyboard', 'edit'); try { const n = fs.readdirSync(d).filter((x) => !SKIP.test(x) && /motion-graphics-plan.*\.json$/i.test(x)).sort().pop(); if (n) file = path.join(d, n); } catch (e) { /* none */ } }
+  let other = null; // whatever else the file says, and one that cannot be read
+  if (file && stat(file)) try { const { entries, ...rest } = JSON.parse(fs.readFileSync(file, 'utf8')); list = Array.isArray(entries) ? entries : []; other = rest; } catch (e) { other = fileKey(file, stat(file)); }
+  const cards = (plan.chapter_cards || []).slice().sort((a, b) => a.start_s - b.start_s), ok = (e) => e && Number.isFinite(+e.start_s) && Number.isFinite(+e.end_s);
+  const all = [...list.map((e, i) => ({ e, order: i })), ...cards.map((e, i) => ({ e, order: i, card: true }))].filter((x) => ok(x.e)).map(({ e, order, card }) => {
+    const { start_s, end_s, ...rest } = e, a = +start_s, b = +end_s + (+e.hold_after_s || 0);
+    return { a, b, from: a - NEAR, to: b + NEAR, own: sha([rest, Math.round((+end_s - a) * fps * 1e3), card ? [order, Math.round((Math.round(a * 1e3) / 1e3 - a) * 1e6)] : null]) };   // cards are placed to the millisecond
+  });
+  const unplaced = [...list, ...cards].filter((e) => !ok(e));
+  for (const g of all) g.key = sha([g.own, all.filter((o) => o !== g && o.a <= g.to && o.b >= g.from).map((o) => [o.own, Math.round((o.a - g.a) * fps * 1e3)])]);
+  all.sort((p, q) => p.from - q.from);
+  const cues = [cfg.cues ? path.resolve(app, cfg.cues) : null, ...walk(path.join(app, '..', 'storyboard', 'cues')).map((x) => x[1])].filter((f) => f && /\.json$/i.test(f) && stat(f)).map((f) => fileKey(f, stat(f)));
+  return { stamp: [other, unplaced, cues], at: (t) => all.filter((g) => g.from <= t + 1e-6 && t + 1e-6 < g.to).map((g) => g.key + ':' + Math.round((t - g.a) * fps * 1e3)) };
+}
+
 /** {version, engine, bitrate (Mbps, as the export dialog has it), stamp, scope, why, keys[]} of the whole video; the argument is in bits per second. */
 function describe({ app, plan, cfg, W, H, fps, bitrate, total, chrome }) {
   const own = project(app, cfg), player = path.join(app, 'player');
   const { videoRoot, port, narration, audio, plan: planName, storyboard, stems, channelLibrary, graphicsPlan, footage, ...look } = cfg;   // where things are, and the sound
-  const { cuts: _c, scenes, narration: _n, holes, title, ...planLook } = plan;
+  const { cuts: _c, scenes, narration: _n, holes, title, chapter_cards: _k, ...planLook } = plan, gfx = graphics(app, cfg, plan, fps);
   const { roots, catalog, pool, preloadSeconds, preroll, ...footageLook } = footage || {};
   const ffv = spawnSync(process.env.FFMPEG || 'ffmpeg', ['-version'], { encoding: 'utf8' }).stdout || '';
-  const stamp = sha([VERSION, W, H, fps, bitrate, os.platform(), os.arch(), os.release(), chrome || null, ffv.split('\n')[0], own.hash, look, footageLook, planLook,
+  const stamp = sha([VERSION, W, H, fps, bitrate, os.platform(), os.arch(), os.release(), chrome || null, ffv.split('\n')[0], own.hash, look, footageLook, planLook, gfx.stamp,
     walk(player).filter(([r]) => /\.js$/.test(r)).map(([r, f, s]) => [r, fileKey(f, s)]), ...[path.join(app, 'index.html'), path.join(__dirname, 'export.cjs'), __filename].map((f) => sha(fs.readFileSync(f)))]);
   const cuts = (plan.cuts || []).slice().sort((a, b) => a.start_s - b.start_s), base = cuts.filter((c) => !(c.track > 1)), over = cuts.filter((c) => c.track > 1).sort((a, b) => a.track - b.track || a.start_s - b.start_s);
   const sources = new Map(), source = (p) => { if (!p) return null; if (!sources.has(p)) { const f = path.resolve(app, p); sources.set(p, identity(f)); } return sources.get(p); };
@@ -67,7 +88,7 @@ function describe({ app, plan, cfg, W, H, fps, bitrate, total, chrome }) {
     if (base.length && base[at].start_s <= t && t < base[at].end_s) b = base[at];
     if (own.scope === 'none') { keys[n] = null; continue; }
     const list = over.filter((c) => c.start_s <= t && t < c.end_s), w = T.at(wins, n);
-    const bits = [own.scope === 'place' ? n : '', b ? part(b, t) : 'hole', ...list.map((c) => part(c, t))];
+    const bits = [own.scope === 'place' ? n : '', b ? part(b, t) : 'hole', ...list.map((c) => part(c, t)), 'graphics', ...gfx.at(t)];
     if (b && !(b.mode === 'footage' || (!b.mode && (b.src || (b.footage && b.footage.src))))) bits.push(b.id, b.scene_id || '', scenesKey, n);   // a drawn scene: only where it was
     if (w) bits.push('trans', w.fx, n - w.n0, w.n1 - w.n0, w.a ? part(w.a, t) : 'black', w.b ? part(w.b, t) : 'black');
     keys[n] = bits.includes(null) ? null : sha(bits).slice(0, 20);

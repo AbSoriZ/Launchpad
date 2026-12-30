@@ -60,7 +60,7 @@ If a request stays pending, check that the agent is connected, the responder is 
 
 `export_video` uses Smart Re-Export by default. On the Mac and other WebCodecs platforms it reuses a frame when the clips on screen, their files, the settings and the project's own code are the same as in the previous MP4. `export_status` shows `copiedFrames`, or `smartFallback` with the reason when every frame had to be drawn.
 
-Code named in `player.config.js` → `project` receives the time of the whole video, so Launchpad cannot tell by itself whether a graphic would look the same after its clip moved. When every frame depends only on the clips on screen and the time since they started, say so in a comment in each file:
+Code named in `player.config.js` → `project` receives the time of the whole video, so Launchpad cannot tell by itself whether a graphic would look the same after its clip moved. When every frame depends only on the clips, graphics-plan entries and chapter cards on screen and the time since they started, say so in a comment in each file. Launchpad compares those three itself, so a file that loads the graphics plan may say so too. A graphic may draw up to 2 seconds before and after its own time:
 
 ```js
 /* launchpad:clip-time */

@@ -36,6 +36,22 @@ try {
   put(kit, 'CP.afterFootage((c, t, cut, X) => c.fillText(X.frame, 9, 9));'); now = D(); assert.equal(now.scope, 'place'); assert.ok(D(shift).keys.slice(75).every((k, i) => k !== now.keys[60 + i]), 'undeclared code may count the video\'s own time');
   for (const code of ['CP.afterFootage((c, t) => draw(CP.cutAt(t + 1)));', 'const r = Math.random();', 'CP.graphics((c, t) => old(Date.now()));']) { put(kit, code); assert.equal(D().scope, 'none', code); assert.ok(D().keys.every((k) => k === null)); }
   put(kit, MARKED); fs.rmSync(path.join(app, 'a.mp4')); assert.equal(D().keys[0], null, 'a missing file is never reused'); put(path.join(app, 'a.mp4'), 'aaaaaaaaa');
+
+  // graphics that are not clips: the graphics plan's entries and the chapter cards
+  const gfile = path.join(tmp, 'storyboard', 'edit', 'x_motion-graphics-plan_v001.json'), entry = (id, a, b, more) => ({ id, kind: 'overlay', start_s: a / 30, end_s: b / 30, ...more });
+  const G = [entry('E1', 60, 75, { label: '1' }), entry('E2', 200, 215, { label: '2' })], write = (l) => put(gfile, JSON.stringify({ version: 1, entries: l })), edit = (f) => { const l = structuredClone(G); f(l); write(l); };
+  const long = copy((p) => { p.cuts[2].end_s = 20; p.narration.duration_s = 20; p.chapter_cards = [{ id: 'T1', number: 1, title: 'One', start_s: 12, end_s: 13, hold_after_s: 1 }]; });
+  write(G); const g0 = D(long), drawn = (n) => n.keys.map((k, i) => (k === g0.keys[i] ? -1 : i)).filter((i) => i >= 0); assert.equal(g0.scope, 'clip');
+  edit((l) => { l[1].label = 'two'; }); now = D(long); assert.equal(now.stamp, g0.stamp); assert.deepEqual([drawn(now)[0], drawn(now).at(-1)], [140, 274], 'a changed graphic is drawn again, only around it');
+  edit((l) => l.pop()); assert.deepEqual([drawn(D(long))[0], drawn(D(long)).at(-1)], [140, 274], 'a removed graphic');
+  edit((l) => { l[1].start_s += 0.1; l[1].end_s += 0.1; }); assert.ok(drawn(D(long)).includes(205) && !drawn(D(long)).includes(100), 'a moved graphic');
+  edit((l) => { l[1].start_s = 70 / 30; l[1].end_s = 85 / 30; }); assert.ok(drawn(D(long)).includes(62), 'graphics that are near each other may be drawn together');
+  write(G); assert.deepEqual(drawn(D(long, { cfg: { ...cfg, graphicsPlan: '../storyboard/edit/x_motion-graphics-plan_v001.json' } })), [], 'the plan named by the config is the same one');
+  const card = structuredClone(long); card.chapter_cards[0].title = 'Uno'; now = D(card); assert.equal(now.stamp, g0.stamp); assert.deepEqual([drawn(now)[0], drawn(now).at(-1)], [300, 479], 'a changed chapter card');
+  const before = structuredClone(long); before.chapter_cards.unshift({ id: 'T0', number: 1, title: 'Zero', start_s: 0, end_s: 1 }); assert.ok(drawn(D(before)).includes(370), 'a card before it changes a card\'s number');
+  { const p = structuredClone(long); for (const c of [...p.cuts, ...p.chapter_cards]) { if (c.start_s >= 2) { c.start_s += 0.5; } if (c.end_s > 2) c.end_s += 0.5; } p.cuts.push(cut('N', 'a', 60, 75, { in_s: 9 })); p.narration.duration_s += 0.5;
+    edit((l) => { for (const e of l) { e.start_s += 0.5; e.end_s += 0.5; } }); assert.deepEqual(D(p).keys.slice(135), g0.keys.slice(120), 'graphics that moved with their clips keep their frames'); }
+  put(path.join(tmp, 'storyboard', 'cues', 'c.json'), '{}'); write(G); assert.notEqual(D(long).stamp, g0.stamp, 'word cues'); fs.rmSync(path.join(tmp, 'storyboard'), { recursive: true });
   console.log('  ok  frames are reused only when the clips, files, graphics code and settings that make them are the same');
 
   // the streams: 240 old frames, 15 new ones put in at 60
