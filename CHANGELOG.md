@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- An open Script page follows the newest version: when another program saves a newer `_vNNN` file, the page switches to it by itself, or shows a notice while a text box is open. An older version you picked no longer stays pinned after a newer one arrives.
 - A **Home** button in the top bar, to the left of File, returns to all your projects from any project or timeline, on Windows, Mac and Linux.
 - The Mac app shows Launchpad's menus once, in the menu bar at the top of the screen. The window no longer repeats File, Edit and View.
 - The Mac app opens in its own window and exports MP4 with WebKit, which is part of macOS. It no longer needs Chrome, and Macs with Apple chips no longer ask for Rosetta. An installed Chrome, Edge, Brave or Chromium is still used for exports.

@@ -41,7 +41,7 @@ export function scriptStep() {
   V = { pid: p.id, root: h('div.page.script-page', { dataset: { scriptFor: p.id } }), scrollTop: 0, notesOpen: false, kept: [] };
   if (!p.source?.videoDir && !p.localScript) mount(V.root, empty('This project stores its script in Idea.',
     h('a.link', { href: '#/p/' + p.id + '/idea' }, 'Open the script or transcript in Idea')));
-  else { mount(V.root, h('p.muted.sc-empty', 'Opening the script…')); open(S.prefs.scriptFile?.[p.id] || null); }
+  else { mount(V.root, h('p.muted.sc-empty', 'Opening the script…')); open(null, { chosen: chosenFile(p.id) }); }
   return V.root;
 }
 const empty = (text, hint) => h('div.sc-empty', h('h1', 'Script'), h('p', text), hint && h('p.muted', hint));
@@ -62,17 +62,44 @@ export const scriptSynced = () => !V?.editing && V?.status !== 'offline';
 export const scriptNeedsSave = () => V && V.pid === S.project?.id && (scriptPending() || V.pending || V.failed);
 
 // ---------- opening a file: its live document ----------
-async function open(name, { at = null } = {}) {
+/**
+ * An older file the creator picked is remembered only while the newest version is still the one it was picked over.
+ * A version saved later always opens instead.
+ */
+const chosenFile = (pid) => { const c = S.prefs.scriptFile?.[pid]; return c?.name && c.over ? c : null; };
+function chooseFile(pid, name, over) {
+  S.prefs.scriptFile = { ...(S.prefs.scriptFile || {}) };
+  if (name && over && name !== over) S.prefs.scriptFile[pid] = { name, over }; else delete S.prefs.scriptFile[pid];
+  savePrefs();
+}
+/** The newest version changed in the folder: open it, unless this window holds text that is not in a file yet (then a notice offers it). */
+function goToNewest(v, newest) {
+  chooseFile(v.pid, null);
+  if (!newest || newest === v.name) return false;
+  if (v.editing || v.kept.length || v.pending || v.failed) { v.newer = newest; return false; }
+  toast(`Now showing ${newest}, the newest script.`, 'ok', 6000);
+  open(newest);
+  return true;
+}
+async function open(name, { at = null, chosen = null } = {}) {
   const v = V;
   let r;
-  try { r = await api.get(`/api/projects/${v.pid}/script${name ? '?name=' + enc(name) : ''}`); }
+  const get = (n) => api.get(`/api/projects/${v.pid}/script${n ? '?name=' + enc(n) : ''}`);
+  try {
+    r = await get(chosen?.name || name);
+    if (chosen && r.linked && r.defaultName !== chosen.over) { if (V === v) chooseFile(v.pid, null); r = await get(null); }
+  }
   catch (err) { if (V === v) mount(v.root, empty('The script could not be opened.', err.message)); return; }
   if (V !== v) return;
   if (!r.linked) return mount(v.root, empty('This video is not linked to a folder.'));
-  if (!r.name) return mount(v.root, empty(`There is no script file in ${r.dir} yet.`, 'Add a Markdown (.md) file to this folder, then reload the project.'));
+  if (!r.name) {
+    mount(v.root, empty(`There is no script file in ${r.dir} yet.`, 'Add a Markdown (.md) file to this folder. It opens here by itself.'));
+    setTimeout(() => { if (V === v && !v.provider) open(null); }, 3000);
+    return;
+  }
   closeLive(v);
   Object.assign(v, { name: r.name, path: r.path, files: r.files || [], defaultName: r.defaultName, canVersion: !!r.canVersion, dir: r.dir, mtimeMs: r.mtimeMs,
-    savedAt: null, pending: false, moved: null, error: null, failed: null, status: 'connecting', mergedAt: null, lastSnapshot: null, snapshotShown: false,
+    savedAt: null, pending: false, moved: null, newer: null, error: null, failed: null, status: 'connecting', mergedAt: null, lastSnapshot: null, snapshotShown: false,
     text: null, L: null, els: [], editing: null, renderPending: false, flashes: [], tagged: new Set(), tocKey: '' });
   render(v);
   connect(v, at);
@@ -120,6 +147,13 @@ function closeLive(v, leaving = false) {
 function onControl(v, provider, m) {
   if (V !== v || v.provider !== provider) return;
   if (m.t === 'hello') { v.path = m.path || v.path; v.savedAt ||= m.savedAt; }
+  else if (m.t === 'files') {
+    const changed = m.newest !== v.defaultName;
+    v.files = m.files || v.files; v.defaultName = m.newest || v.defaultName;
+    if (changed && goToNewest(v, m.newest)) return;
+    if (v.newer && v.newer !== m.newest) v.newer = m.newest === v.name ? null : m.newest;
+    if (document.activeElement !== v.fileCtl) { const ctl = fileControl(v); v.fileCtl?.replaceWith(ctl); v.fileCtl = ctl; }
+  }
   else if (m.t === 'saved') {
     Object.assign(v, { savedAt: m.at, pending: false, failed: null });
     if (m.snapshot) { v.lastSnapshot = m.snapshot; if (!v.snapshotShown) { v.snapshotShown = true; toast('The file as it was before these edits is kept in script/_archive/history', 'info', 4500); } }
@@ -130,7 +164,7 @@ function onControl(v, provider, m) {
   else if (m.t === 'renamed') {
     // "Save as new version": the same document carries on in the new file. Only the name changes on the page; the
     // text, the place, an open box and its caret stay exactly as they are.
-    S.prefs.scriptFile = { ...(S.prefs.scriptFile || {}) }; delete S.prefs.scriptFile[v.pid]; savePrefs();
+    chooseFile(v.pid, null);
     v.files = [...v.files.filter((f) => f.name !== m.from && f.name !== m.name), { name: m.name }];
     Object.assign(v, { name: m.name, path: m.path || v.path, defaultName: m.name });
     provider.setUrl(liveUrl(v));
@@ -139,11 +173,12 @@ function onControl(v, provider, m) {
     refreshFiles(v);
   } else if (m.t === 'moved') {
     if (m.reason === 'new-version' && m.newest) {
-      S.prefs.scriptFile = { ...(S.prefs.scriptFile || {}) }; delete S.prefs.scriptFile[v.pid]; savePrefs();
+      chooseFile(v.pid, null);
       toast(`Now editing ${m.newest}. ${m.name} is in script/_archive.`, 'ok', 6000);
       open(m.newest, { at: topPos(v) });
       return;
     }
+    if (goToNewest(v, m.newest)) return;
     v.moved = { newest: m.newest };
     if (v.editing) keepBox(v, 'the file was moved');
   } else if (m.t === 'error') {
@@ -611,6 +646,8 @@ function renderNotice(v) {
   mount(v.notice,
     v.moved && h('div.sc-notice', icon('warn', 16), h('span.grow', `${v.name} is no longer in the script folder (another program moved it or saved a newer version). The edits up to that moment are in it.`),
       v.moved.newest ? btn(`Open ${v.moved.newest}`, () => open(v.moved.newest), { kind: 'primary small' }) : null),
+    v.newer && !v.moved && h('div.sc-notice', icon('warn', 16), h('span.grow', `A newer script was saved: ${v.newer}. Keep or copy your open edit, then switch to it.`),
+      btn(`Open ${v.newer}`, () => switchFile(v.newer), { kind: 'primary small' })),
     v.error && h('div.sc-notice', icon('warn', 16), h('span.grow', v.error)),
     v.kept.length > 0 && h('div.sc-kept',
       h('div.sc-kept-head', h('b', `Your edits that were not saved (${v.kept.length})`), h('span.muted', ' Copy each one back where it belongs.'), h('span.spacer'), btn('Dismiss', () => { v.kept = []; renderNotice(v); }, { kind: 'ghost small' })),
@@ -648,9 +685,7 @@ addEventListener('keydown', (e) => {
 function switchFile(name) {
   const v = V;
   if (v.editing) commitEditor(v);
-  S.prefs.scriptFile = { ...(S.prefs.scriptFile || {}) };
-  if (name === v.defaultName) delete S.prefs.scriptFile[v.pid]; else S.prefs.scriptFile[v.pid] = name;
-  savePrefs();
+  chooseFile(v.pid, name, v.defaultName);
   open(name);
 }
 

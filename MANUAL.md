@@ -24,7 +24,7 @@ Use the tabs across the top in any order. In a narrow window, click the current 
 | View | What you can do |
 | --- | --- |
 | Idea | Record the concept and planning notes. |
-| Script | Write or revise text. Changes save automatically. Use **Versions** to compare and restore earlier drafts. Restoring changes the shared script for everyone editing it. |
+| Script | Write or revise text. Changes save automatically. Use **Versions** to compare and restore earlier drafts. Restoring changes the shared script for everyone editing it. When another program saves a newer version, the page switches to it by itself, or shows a notice if you are typing. |
 | Video | Import clips, edit the timeline, review notes and export. |
 | Title & thumbnail | Collect alternative titles and images. |
 | Preview | See your video on simulated YouTube pages for a computer, tablet, phone and TV. Type in the YouTube search bar and press Enter to see your thumbnail among the real results. Drag any video to move it. **Remove results** goes back to your local projects. Compare how options look. Choose **Use this title** or **Use** beside an image to adopt an alternative. |
