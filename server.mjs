@@ -106,7 +106,7 @@ function appState() {
   const settings = store.getSettings();
   const projects = store.listProjects(), summaries = projects.map(store.projectSummary), editRequestsOutside = addEditRequests(projects, summaries);
   return {
-    version: '0.1.0', projects: summaries, channels: store.listChannels().map(channelOut),
+    version: PKG.version, projects: summaries, channels: store.listChannels().map(channelOut),
     settings: { ...editor.recoverySettings(settings), recoveryDefaults:editor.recoveryDefaults, workspaceRoots: settings.workspaceRoots, region: settings.region, language: settings.language, aiModels: settings.aiModels || {} },
     requestKinds: Object.fromEntries(Object.entries(act.REQUEST_KINDS).map(([k, v]) => [k, v.label])), suggestionKinds: Object.keys(act.SUGGESTION_KINDS),
     // agents: the AI agents reachable through MCP right now (empty = nobody can answer an "Ask AI" request)

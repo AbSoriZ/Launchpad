@@ -147,11 +147,11 @@ jobs:
           gh release create "$TAG" --repo "$GITHUB_REPOSITORY" \
             --verify-tag --draft --title "Launchpad $TAG" --notes-file - \
             Launchpad-{mac,windows,linux}.zip SHA256SUMS.txt <<EOF
-          Launchpad $TAG is a local video editor for macOS, Windows and Linux. Edit a timeline, export an MP4 or move a project with its media between computers.
+          Launchpad $TAG is a local video editor for macOS, Windows and Linux. Edit a timeline, export an MP4 or move a project with its media between computers. [What's new]($GITHUB_SERVER_URL/$GITHUB_REPOSITORY/blob/$TAG/CHANGELOG.md)
 
           ### Download and install
 
-          1. Install [Node.js LTS](https://nodejs.org/en/download) (22.12 or newer). For media import and export, install [FFmpeg and ffprobe](https://ffmpeg.org/download.html) and a Chromium-based browser.
+          1. Install [Node.js LTS](https://nodejs.org/en/download) (22.12 or newer). For media import and export, install [FFmpeg and ffprobe](https://ffmpeg.org/download.html). On Windows and Linux, export also needs Chrome or Edge. The Mac app needs no browser.
           2. Under **Assets**, choose the ZIP below for your computer. GitHub's source archives are for developers.
           3. Compare the ZIP's SHA-256 digest with **SHA256SUMS.txt** and extract the complete ZIP.
 

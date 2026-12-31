@@ -1,4 +1,4 @@
-Third-party code bundled into live-yjs.js by tools/build-live.mjs (Launchpad 0.1.0).
+Third-party code bundled into live-yjs.js by tools/build-live.mjs (Launchpad 0.2.0).
 
 ==============================================================================
 lib0 0.2.121 (MIT)  https://github.com/dmonad/lib0#readme

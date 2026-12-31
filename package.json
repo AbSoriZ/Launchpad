@@ -1,6 +1,6 @@
 {
   "name": "launchpad",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Local video editor with a timeline, project archives, script editing and optional AI tools.",
   "type": "module",
   "private": true,
