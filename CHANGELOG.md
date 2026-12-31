@@ -26,6 +26,7 @@
 - Playback in the Mac app no longer stutters: clips keep a steady speed instead of being re-aimed at the sound on every frame, and in Low Power Mode the clips after the first one start as they should.
 - Export is faster in the Mac app: it draws several stretches of the video at the same time and copies finished frames from the graphics chip without unpacking them on the processor. The picture is unchanged.
 - **Smart Re-Export** works in the Mac app and wherever WebCodecs draws the export. After a small change it copies the frames that stayed the same out of the previous MP4, also when they moved to another time, and draws only the rest. The first export after this update still draws everything.
+- Smart Re-Export picks the newest finished video again. After its last update it could take an older one and draw the whole video.
 - Cancelling an export on a Mac or Linux also ends its helper programs, so no unfinished MP4 stays behind.
 - Export mixes timeline audio with FFmpeg 8 and newer.
 - Exported video streams state BT.709 limited range, matching the file's tags.

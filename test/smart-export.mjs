@@ -60,6 +60,12 @@ try {
   ff([...video(240, 0), ...x264, '-bsf:v', 'dump_extra=freq=keyframe', '-video_track_timescale', '30000', mp4]);
   const first = D(); smart.save(cache, mp4, first, 30);
   now = D(shift); assert.deepEqual(smart.load(cache, mp4, now, 30), first.keys); assert.throws(() => smart.load(cache, mp4, D(shift, { bitrate: 5e6 }), 30), /settings changed/);
+  { // the app finds that record by itself: the newest export, also when it is only in the archive
+    const { smartReference } = await import('../lib/export.mjs'), media = path.join(tmp, 'final-media'), v = { web: true, videoDir: path.join(tmp, 'video'), finalMedia: media, out: path.join(media, 'v.mp4'), fps: 30, R: { CACHE: path.join(tmp, 'app-cache') } }, dir = path.join(v.R.CACHE, 'export-finals');
+    fs.mkdirSync(media); fs.copyFileSync(mp4, v.out); assert.equal(smartReference(v, 10), null, 'no record yet'); smart.save(dir, v.out, first, 30);
+    assert.deepEqual(smartReference(v, 10), { file: v.out, bitrate: 10 }); assert.equal(smartReference(v, 8), null, 'another bitrate');
+    const kept = path.join(media, '_archive', '2026-01-01_000000_final', 'v.mp4'); fs.mkdirSync(path.dirname(kept), { recursive: true }); fs.renameSync(v.out, kept); assert.equal(smartReference(v, 10)?.file, kept);
+    const rec = smart.indexFile(dir, kept), j = JSON.parse(fs.readFileSync(rec, 'utf8')); j.smart.version = 1; fs.writeFileSync(rec, JSON.stringify(j)); assert.equal(smartReference(v, 10), null, 'an old record is not offered'); }
   const pk = smart.packets(mp4, 240, 30), fd = fs.openSync(mp4, 'r');
   const runs = smart.runs(smart.match(first.keys, now.keys, pk, (k) => !!smart.sets(smart.read(fd, pk[k]))), 60, 900);
   assert.deepEqual(runs, [{ a: 0, b: 60, old: 0 }, { a: 60, b: 75, old: -1 }, { a: 75, b: 255, old: 60 }]);
