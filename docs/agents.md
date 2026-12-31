@@ -67,3 +67,18 @@ Code named in `player.config.js` → `project` receives the time of the whole vi
 ```
 
 Do not add it to code that reads the video's own time or frame number, other clips, a clock or random numbers. Without it, simple code keeps its frames only where they were, and code that reads the plan reuses nothing.
+
+A new or changed file in the `project` folder draws every frame again, because any graphic could use it. Pictures that belong to one graphic each, such as a map per location label, can be tied to it. Keep them in a folder of their own with a JSON file that has one item per graphics-plan entry, chapter card or clip, by its `id`, and name that file and its key beside the first comment:
+
+```js
+/* launchpad:clip-time
+   launchpad:entry-files project/maps/maps.json items */
+```
+
+```json
+{ "items": { "W01": { "img": "W01.png" }, "W02": { "img": "W02.png" } } }
+```
+
+A changed item, or a picture it names, is then drawn again only around the graphic with that `id`. Declare it only when the item and its pictures are drawn by that graphic and nothing else. Every file of that folder has to be named by an item or not used at all. Files the code names itself, other keys in the JSON and changes to the code still draw every frame.
+
+Before an export, `export_video` with `mode: "check"` answers `total`, `draw`, `copy`, `stretches` and `why` without exporting anything. Tell the user when it would draw every frame.

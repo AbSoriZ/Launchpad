@@ -5,10 +5,12 @@
 // PROJECT CODE (player.config.js: project, flat/, scenes2d/, sets2d/, explainer/) is asked for more, because its hooks are given the time of the whole video:
 //   - every file says "launchpad:clip-time" in a comment: each frame depends only on the clips, graphics-plan entries and chapter cards on screen and the time since they started.
 //     Frames are reused also after they moved.
+//   - "launchpad:entry-files project/<folder>/<file>.json <key>" beside it: <key> in that JSON holds one item per graphics-plan entry, chapter card or clip, by id, and only that one draws
+//     the item and the files of the folder it names. A changed picture is then drawn again where its graphic is, and nowhere else.
 //   - otherwise, code that cannot be seen to look past (t, cut, X) keeps its frames only where they were; code that reads the plan, other clips, a clock or random numbers reuses nothing.
 'use strict';
 const fs = require('fs'), path = require('path'), os = require('os'), { createHash } = require('crypto'), { spawnSync } = require('child_process');
-const VERSION = 2, ENGINE = 'web', MARK = /launchpad:clip-time\b/;
+const VERSION = 2, ENGINE = 'web', MARK = /launchpad:clip-time\b/, FILES = /launchpad:entry-files\s+(project\/[^\s*]+\/[^\s*]+\.json)\s+([\w-]+)/g;
 const LOOKS = /\bCP\s*\.\s*(?:plan|cuts|overlays|cutAt|footage|frameNo|lastKind|preview|playing|stage|_x)\b|\boverlays\b(?!At)|\.\s*(?:clipList|clipsAt|clipsOf|start_s|end_s)\b|Math\s*\.\s*random|\bDate\b|\bperformance\b|\bcrypto\b|\bfetch\b|loadJSON|XMLHttpRequest|\bSCENE\b|\bRFX|\bKIT|localStorage|\bCP\s*\[|\.\.\//;
 const sha = (x) => createHash('sha256').update(typeof x === 'string' || Buffer.isBuffer(x) ? x : JSON.stringify(x)).digest('hex');
 const stat = (f) => { try { return fs.statSync(f); } catch (e) { return null; } };
@@ -38,13 +40,35 @@ function project(app, cfg) {
     if (m) { scope = 'none'; why = path.basename(f) + ' uses ' + m[0].replace(/\s+/g, '') + ' and does not say launchpad:clip-time'; break; }
     scope = 'place'; why = path.basename(f) + ' does not say launchpad:clip-time';
   }
-  return { scope, why, hash: sha(files) };
+  const items = scope === 'clip' ? entryFiles(app, [...new Set(code)].map((f) => fs.readFileSync(f, 'utf8')).join('\n')) : { own: new Map(), skip: new Set(), rest: [] };
+  const kept = files.filter(([r]) => !items.skip.has(r));
+  return { scope, why, hash: sha([kept, items.rest]), files: [...kept, ...items.rest.map(([r, x]) => [r, sha(x)])], items: items.own };
+}
+
+/** The items that code declares with launchpad:entry-files: {own: id -> digest, skip: files that count only there, rest: what else those JSON files say}. A file the code also names itself counts everywhere. */
+function entryFiles(app, text) {
+  const own = new Map(), skip = new Set(), rest = [], done = new Set();
+  for (const [, file, key] of text.matchAll(FILES)) {
+    const f = path.resolve(app, file), dir = path.dirname(f), rel = (x) => path.relative(app, x).split(path.sep).join('/');
+    if (done.has(f) || !rel(dir).startsWith('project/')) continue;
+    let json, table; try { json = JSON.parse(fs.readFileSync(f, 'utf8')); table = json[key]; } catch (e) { continue; }   // cannot be read: its files count everywhere
+    if (!table || typeof table !== 'object' || Array.isArray(table)) continue;
+    done.add(f);
+    const names = (v) => (typeof v === 'string' ? [v] : v && typeof v === 'object' ? Object.values(v).flatMap(names) : []);
+    for (const [id, v] of Object.entries(table)) {
+      const used = names(v).map((n) => { const p = path.resolve(dir, n), s = p.startsWith(dir + path.sep) && !n.includes('\0') ? stat(p) : null; return [n, s && s.isFile() ? fileKey(p, s) : null]; });
+      own.set(id, sha([own.get(id) || null, v, used]));
+    }
+    const { [key]: _t, ...other } = json; rest.push([rel(f), other]); skip.add(rel(f));
+    for (const [, p] of walk(dir)) if (p !== f && !text.includes(path.basename(p))) skip.add(rel(p));
+  }
+  return { own, skip, rest };
 }
 
 // GRAPHICS THAT ARE NOT CLIPS: the entries of the graphics plan and the chapter cards. A frame's key has the ones on screen: what they say, how far into them it is, their length, where
 // their neighbours are (a pair of graphics may be drawn together) and a card's place among the cards (its number). NEAR: how far before and after its own time a graphic may draw.
 const NEAR = 2;
-function graphics(app, cfg, plan, fps) {
+function graphics(app, cfg, plan, fps, items) {
   let file = cfg.graphicsPlan ? path.resolve(app, cfg.graphicsPlan) : null, list = [];
   if (!file) { const d = path.join(app, '..', 'storyboard', 'edit'); try { const n = fs.readdirSync(d).filter((x) => !SKIP.test(x) && /motion-graphics-plan.*\.json$/i.test(x)).sort().pop(); if (n) file = path.join(d, n); } catch (e) { /* none */ } }
   let other = null; // whatever else the file says, and one that cannot be read
@@ -52,7 +76,7 @@ function graphics(app, cfg, plan, fps) {
   const cards = (plan.chapter_cards || []).slice().sort((a, b) => a.start_s - b.start_s), ok = (e) => e && Number.isFinite(+e.start_s) && Number.isFinite(+e.end_s);
   const all = [...list.map((e, i) => ({ e, order: i })), ...cards.map((e, i) => ({ e, order: i, card: true }))].filter((x) => ok(x.e)).map(({ e, order, card }) => {
     const { start_s, end_s, ...rest } = e, a = +start_s, b = +end_s + (+e.hold_after_s || 0);
-    return { a, b, from: a - NEAR, to: b + NEAR, own: sha([rest, Math.round((+end_s - a) * fps * 1e3), card ? [order, Math.round((Math.round(a * 1e3) / 1e3 - a) * 1e6)] : null]) };   // cards are placed to the millisecond
+    return { a, b, from: a - NEAR, to: b + NEAR, own: sha([rest, items.get(String(e.id)) || null, Math.round((+end_s - a) * fps * 1e3), card ? [order, Math.round((Math.round(a * 1e3) / 1e3 - a) * 1e6)] : null]) };   // cards are placed to the millisecond
   });
   const unplaced = [...list, ...cards].filter((e) => !ok(e));
   for (const g of all) g.key = sha([g.own, all.filter((o) => o !== g && o.a <= g.to && o.b >= g.from).map((o) => [o.own, Math.round((o.a - g.a) * fps * 1e3)])]);
@@ -65,7 +89,7 @@ function graphics(app, cfg, plan, fps) {
 function describe({ app, plan, cfg, W, H, fps, bitrate, total, chrome }) {
   const own = project(app, cfg), player = path.join(app, 'player');
   const { videoRoot, port, narration, audio, plan: planName, storyboard, stems, channelLibrary, graphicsPlan, footage, ...look } = cfg;   // where things are, and the sound
-  const { cuts: _c, scenes, narration: _n, holes, title, chapter_cards: _k, ...planLook } = plan, gfx = graphics(app, cfg, plan, fps);
+  const { cuts: _c, scenes, narration: _n, holes, title, chapter_cards: _k, ...planLook } = plan, gfx = graphics(app, cfg, plan, fps, own.items);
   const { roots, catalog, pool, preloadSeconds, preroll, ...footageLook } = footage || {};
   const ffv = spawnSync(process.env.FFMPEG || 'ffmpeg', ['-version'], { encoding: 'utf8' }).stdout || '';
   const stamp = sha([VERSION, W, H, fps, bitrate, os.platform(), os.arch(), os.release(), chrome || null, ffv.split('\n')[0], own.hash, look, footageLook, planLook, gfx.stamp,
@@ -77,7 +101,7 @@ function describe({ app, plan, cfg, W, H, fps, bitrate, total, chrome }) {
     const { id, scene_id, start_s, end_s, src, footage: F, ...rest } = c, G = F ? Object.assign({}, F) : null, S = [source(src || (F && F.src)), source(c.src2 || (F && F.src2))];
     delete rest.src2; if (G) { delete G.src; delete G.src2; }
     const offline = (src || (F && F.src)) && !S[0];
-    made.set(c, v = offline ? null : sha([rest, G, S, Math.round((end_s - start_s) * fps * 1e3)]));
+    made.set(c, v = offline ? null : sha([rest, own.items.get(String(id)) || null, G, S, Math.round((end_s - start_s) * fps * 1e3)]));
   } return v; };
   const part = (c, t) => { const v = own1(c), k = (t - c.start_s) * fps; return v && v + ':' + Math.round(k) + ':' + Math.round(k * 1e3); };
   const T = require(path.join(player, 'transitions.js')), wins = T.windows(cuts, fps), scenesKey = sha(scenes || []);
@@ -93,9 +117,15 @@ function describe({ app, plan, cfg, W, H, fps, bitrate, total, chrome }) {
     if (w) bits.push('trans', w.fx, n - w.n0, w.n1 - w.n0, w.a ? part(w.a, t) : 'black', w.b ? part(w.b, t) : 'black');
     keys[n] = bits.includes(null) ? null : sha(bits).slice(0, 20);
   }
-  return { version: VERSION, engine: ENGINE, bitrate: bitrate / 1e6, stamp, scope: own.scope, why: own.why, keys };
+  return { version: VERSION, engine: ENGINE, bitrate: bitrate / 1e6, stamp, scope: own.scope, why: own.why, files: own.files || [], keys };
 }
 
+/** Names the project files that are not the same in two records; '' when it was something else, or the older record does not have them. */
+function changed(a, b) {
+  if (!Array.isArray(a) || !Array.isArray(b)) return '';
+  const A = new Map(a), B = new Map(b), l = [...new Set([...A.keys(), ...B.keys()])].filter((k) => A.get(k) !== B.get(k)).sort();
+  return l.slice(0, 5).join(', ') + (l.length > 5 ? ' and ' + (l.length - 5) + ' more' : '');
+}
 const integrity = (s) => sha([s.version, s.engine, s.bitrate, s.stamp, s.keys, s.digest]);
 const indexFile = (dir, file) => { const s = fs.statSync(file); return path.join(dir, s.size + '_' + Math.round(s.mtimeMs) + '.json'); };
 /** Remembers what the frames of a finished MP4 were made of (Launchpad's cache; the newest 60 are kept). */
@@ -111,7 +141,7 @@ function save(dir, file, info, fps) {
 function load(dir, file, now, fps) {
   const map = JSON.parse(fs.readFileSync(indexFile(dir, file), 'utf8')), s = map.smart;
   if (!s || s.version !== VERSION || s.engine !== ENGINE || !Array.isArray(s.keys) || map.fps !== fps) throw new Error('the previous MP4 has no usable frame record');
-  if (s.stamp !== now.stamp) throw new Error('the player, the project\'s graphics code or the export settings changed since the previous MP4');
+  if (s.stamp !== now.stamp) { const was = changed(s.files, now.files); throw new Error((was ? 'these files of the project\'s graphics changed: ' + was : 'the player, the project\'s graphics code or the export settings changed') + ' since the previous MP4'); }
   if (integrity(s) !== s.integrity || digest(file) !== s.digest) throw new Error('the previous MP4 is not the file that was exported');
   return s.keys;
 }

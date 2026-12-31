@@ -52,6 +52,30 @@ try {
   { const p = structuredClone(long); for (const c of [...p.cuts, ...p.chapter_cards]) { if (c.start_s >= 2) { c.start_s += 0.5; } if (c.end_s > 2) c.end_s += 0.5; } p.cuts.push(cut('N', 'a', 60, 75, { in_s: 9 })); p.narration.duration_s += 0.5;
     edit((l) => { for (const e of l) { e.start_s += 0.5; e.end_s += 0.5; } }); assert.deepEqual(D(p).keys.slice(135), g0.keys.slice(120), 'graphics that moved with their clips keep their frames'); }
   put(path.join(tmp, 'storyboard', 'cues', 'c.json'), '{}'); write(G); assert.notEqual(D(long).stamp, g0.stamp, 'word cues'); fs.rmSync(path.join(tmp, 'storyboard'), { recursive: true });
+
+  // pictures that belong to one graphic each (launchpad:entry-files): only that graphic's frames depend on them
+  { const dir = path.join(app, 'project', 'maps'), DECL = MARKED.replace('clip-time */', 'clip-time\n launchpad:entry-files project/maps/maps.json items */'), items = { W1: { img: 'one.png' }, W2: { img: 'two.png', more: [['pin.png']] }, T1: { img: 'card.png' }, G1: { img: 'title.png' } };
+    const maps = (f = () => {}) => { const j = structuredClone({ items, note: 'x' }); f(j); put(path.join(dir, 'maps.json'), JSON.stringify(j)); }, pics = { one: '1', two: '2', card: 'c', title: 't', pin: 'p' }, all = () => { for (const [n, s] of Object.entries(pics)) put(path.join(dir, n + '.png'), s); };
+    write(G.map((e) => ({ ...e, id: e.id.replace('E', 'W') }))); all(); maps(); const code = (t) => { put(kit, t); fs.utimesSync(kit, 1e9, 1e9); }; code(DECL); const m0 = D(long), redrawn = (n) => n.keys.map((k, i) => (k === m0.keys[i] ? -1 : i)).filter((i) => i >= 0), at = (n) => [redrawn(n)[0], redrawn(n).at(-1), redrawn(n).length];
+    const only = (a, b, why) => { const n = D(long); assert.equal(n.stamp, m0.stamp, why); assert.deepEqual(at(n), [a, b, b - a + 1], why); }, whole = (why) => assert.notEqual(D(long).stamp, m0.stamp, why), reset = () => { all(); maps(); code(DECL); assert.deepEqual([D(long).stamp === m0.stamp, redrawn(D(long)).length], [true, 0]); };
+    put(path.join(dir, 'two.png'), 'other pixels'); only(140, 274, 'the same name with another picture'); reset();
+    put(path.join(dir, 'pin.png'), 'other pixels'); only(140, 274, 'a picture named deeper in the item'); reset();
+    maps((j) => { j.items.W2.pin = [1, 2]; }); only(140, 274, 'a changed item'); reset();
+    maps((j) => { delete j.items.W2; }); only(140, 274, 'a removed item'); reset();
+    put(path.join(dir, 'two_v2.png'), 'v2'); maps((j) => { j.items.W2.img = 'two_v2.png'; }); only(140, 274, 'a new version; the old picture stays in the folder'); fs.rmSync(path.join(dir, 'two_v2.png')); reset();
+    fs.rmSync(path.join(dir, 'two.png')); only(140, 274, 'a picture that is gone'); reset();
+    put(path.join(dir, 'card.png'), 'x'); only(300, 479, 'a chapter card\'s picture'); reset();
+    put(path.join(dir, 'title.png'), 'x'); only(90, 119, 'a clip\'s picture'); reset();
+    maps((j) => { j.items.E3 = { img: 'one.png' }; }); only(150, 599, 'an item for a footage clip'); reset();
+    maps((j) => { j.items.W9 = { img: 'one.png' }; }); assert.deepEqual(redrawn(D(long)), [], 'an item no graphic has'); reset();
+    maps((j) => { j.items.W2.img = 'one.png'; }); put(path.join(dir, 'one.png'), 'x'); assert.deepEqual([redrawn(D(long)).includes(60), redrawn(D(long)).includes(205), redrawn(D(long)).includes(400)], [true, true, false], 'two graphics with one picture'); reset();
+    maps((j) => { j.note = 'y'; }); whole('the rest of that JSON'); reset();
+    maps((j) => { j.items.W2.img = '../photo.png'; }); put(path.join(app, 'project', 'photo.png'), 'x'); whole('a picture outside the folder'); fs.rmSync(path.join(app, 'project', 'photo.png')); reset();
+    put(path.join(dir, 'maps.json'), '{'); whole('a JSON that cannot be read'); reset();
+    put(kit, DECL + ' const base = "pin.png";'); const b0 = D(long).stamp; put(path.join(dir, 'pin.png'), 'x'); assert.notEqual(D(long).stamp, b0, 'a picture the code names itself'); reset();
+    put(kit, MARKED); const u0 = D(long).stamp; put(path.join(dir, 'two.png'), 'x'); assert.notEqual(D(long).stamp, u0, 'without the declaration'); reset();
+    const film = path.join(tmp, 'film.mp4'), kept = path.join(tmp, 'why'); put(film, 'film'); smart.save(kept, film, m0, 30); put(kit, DECL + ' '); assert.throws(() => smart.load(kept, film, D(long), 30), /graphics changed: project\/kit\.js since/, 'the reason names the file');
+    fs.rmSync(dir, { recursive: true }); fs.rmSync(path.join(tmp, 'storyboard'), { recursive: true }); put(kit, MARKED); }
   console.log('  ok  frames are reused only when the clips, files, graphics code and settings that make them are the same');
 
   // the streams: 240 old frames, 15 new ones put in at 60

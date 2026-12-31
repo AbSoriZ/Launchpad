@@ -27,6 +27,8 @@
 - Export is faster in the Mac app: it draws several stretches of the video at the same time and copies finished frames from the graphics chip without unpacking them on the processor. The picture is unchanged.
 - **Smart Re-Export** works in the Mac app and wherever WebCodecs draws the export. After a small change it copies the frames that stayed the same out of the previous MP4, also when they moved to another time, and draws only the rest. The first export after this update still draws everything.
 - Smart Re-Export picks the newest finished video again. After its last update it could take an older one and draw the whole video.
+- Smart Re-Export draws a changed picture only where its graphic shows it, when a project's graphics code ties its pictures to graphics (`launchpad:entry-files`, see docs/agents.md). Before, one new map drew the whole video again.
+- When every frame has to be drawn, Launchpad names the graphics files that changed. Agents can ask first with `export_video` and `mode: "check"`, which exports nothing.
 - Cancelling an export on a Mac or Linux also ends its helper programs, so no unfinished MP4 stays behind.
 - Export mixes timeline audio with FFmpeg 8 and newer.
 - Exported video streams state BT.709 limited range, matching the file's tags.

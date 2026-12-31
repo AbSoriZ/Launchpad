@@ -11,6 +11,7 @@
 // --parts <n>: draw n stretches at the same time, each in its own process, and join their streams without encoding again. WebKit draws one frame at a time and spends most of it waiting for
 // copies to and from the GPU, so one page leaves most of a Mac idle: with WebKit several parts are the default. Stretches meet on the two-second key frame grid of a whole export.
 // --smart <previous mp4>: copy the frames that did not change out of it and draw the others (smart-web.cjs).  --smart-index <folder>: where the record of a finished MP4's frames is kept.
+// --smart-check (with those two): only says how many frames would be drawn, and why; writes no MP4.
 'use strict';
 const fs = require('fs'), path = require('path'), { spawn, spawnSync } = require('child_process'), { performance } = require('perf_hooks');
 const appArg = process.argv.indexOf('--app');
@@ -19,6 +20,7 @@ if(appArg>1) process.env.LP_AUDIO_APP=APP;
 const V = path.resolve(APP, '..'), CFG = require(path.join(APP, 'scripts', 'config.cjs')).load(APP);
 const PUPPETEER = process.env.LP_BROWSER_DRIVER || 'puppeteer-core', CHROME = process.env.CHROME;
 const SCRATCH = path.join(process.env.LP_RENDER_CACHE || require('node:os').tmpdir(), 'canvas-player-export'), FFMPEG = process.env.FFMPEG || 'ffmpeg';
+const CHECK = process.argv.includes('--smart-check');
 const args = process.argv.slice(2), flag = (n) => { const i = args.indexOf(n); return i < 0 ? null : args[i + 1]; };
 const die = (m) => { try { wp({ phase: 'failed', error: String(m).slice(0, 300) }); } catch (e) { /* before the progress file exists */ } console.error('export: ' + m); process.exit(1); };
 const fps = CFG.fps || 30, W = CFG.width || 2520, H = CFG.height || 1080, BITRATE = Math.round((+flag('--bitrate') || 10) * 1e6);
@@ -32,17 +34,17 @@ if (!(FRAMES > 0)) die('nothing to render (frames ' + FIRST + '-' + END + ' of '
 const slug = String(CFG.title || path.basename(V)).normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'video';
 let OUT = flag('--out') ? path.resolve(flag('--out')) : null;
 if (!OUT) { const dir = path.join(V, 'exports'); fs.mkdirSync(dir, { recursive: true }); let n = 1; while (fs.existsSync(path.join(dir, slug + '_final_v' + String(n).padStart(3, '0') + '.mp4'))) n++; OUT = path.join(dir, slug + '_final_v' + String(n).padStart(3, '0') + '.mp4'); }
-else if (fs.existsSync(OUT)) die('output exists, never overwritten: ' + OUT);
-fs.mkdirSync(path.dirname(OUT), { recursive: true });
+else if (!CHECK && fs.existsSync(OUT)) die('output exists, never overwritten: ' + OUT);
+if (!CHECK) fs.mkdirSync(path.dirname(OUT), { recursive: true });
 const JOB = path.join(SCRATCH, slug + '-' + new Date().toISOString().replace(/[-:]/g, '').slice(0, 15)), FR = path.join(JOB, 'frames'); fs.mkdirSync(FR, { recursive: true });
 // The Launchpad mix is a full-length WAV, even for range exports.
 
-if (!AUDIO || !fs.existsSync(AUDIO)) die('narration wav not found: ' + AUDIO);
+if (!CHECK && (!AUDIO || !fs.existsSync(AUDIO))) die('narration wav not found: ' + AUDIO);
 const logf = path.join(JOB, 'export.log'), log = (m) => { console.log(m); fs.appendFileSync(logf, new Date().toISOString() + ' ' + m + '\n'); };
 // progress for Launchpad's Export card and anything else that watches: JOB/progress.json and, beside the player config, animation/.export-progress.json (the last result stays there). Not written when export-parallel runs this as one of its parts: it writes the whole export's.
 const T0 = Date.now(), PART = !!process.env.CP_EXPORT_PART, STREAM = PART ? flag('--stream') : null; // --stream: a part writes its bare H.264 there; the parent adds the sound
 if (PART && process.connected) { process.on('disconnect', () => { cleanup().finally(() => process.exit(1)); setTimeout(() => process.exit(1), 4000).unref(); }); process.channel.unref(); } // cancelled: no part outlives the export
-const wp = (o) => { if (PART) return; try { const s = JSON.stringify(Object.assign({ pid: process.pid, started_at: new Date(T0).toISOString(), total: FRAMES, video_s: FRAMES / fps, fps_video: fps, out: OUT, job: JOB, updated_at: new Date().toISOString() }, o)); fs.writeFileSync(path.join(APP, '.export-progress.json'), s); if (fs.existsSync(JOB)) fs.writeFileSync(path.join(JOB, 'progress.json'), s); } /* the video's file first: the job folder is gone after a good join */ catch (e) { /* progress is a courtesy */ } };
+const wp = (o) => { if (PART || CHECK) return; try { const s = JSON.stringify(Object.assign({ pid: process.pid, started_at: new Date(T0).toISOString(), total: FRAMES, video_s: FRAMES / fps, fps_video: fps, out: OUT, job: JOB, updated_at: new Date().toISOString() }, o)); fs.writeFileSync(path.join(APP, '.export-progress.json'), s); if (fs.existsSync(JOB)) fs.writeFileSync(path.join(JOB, 'progress.json'), s); } /* the video's file first: the job folder is gone after a good join */ catch (e) { /* progress is a courtesy */ } };
 let lastWp = 0; wp({ phase: 'starting', done: 0 });
 
 // ---- footage clips in range: ffmpeg extraction, one clip at a time, ahead of the render. The clip list (main clips + split-screen second clips) comes from the page (CP.footage.clipList()),
@@ -160,6 +162,13 @@ if (process.platform !== 'win32') process.once('SIGTERM', () => { try { if (mux)
     mux.stdin.on('error', (e) => { pipeErr = e; });
   }
   if (WHOLE && SMART_DIR) try { frameInfo = describe(); if (frameInfo.why) log('frame record: ' + frameInfo.why); } catch (e) { log('no frame record: ' + e.message); }
+  if (CHECK) {
+    let why = null; const say = console.log; console.log = (m) => { const x = /^Smart Re-Export unavailable, drawing every frame: ([\s\S]*)/.exec(m); if (x) why = x[1]; };
+    const plan_ = SMART_DIR && flag('--smart') ? smartPlan(path.resolve(flag('--smart'))) : null; console.log = say;
+    fs.rmSync(JOB, { recursive: true, force: true });
+    say('smart-check ' + JSON.stringify({ total: FRAMES, draw: FRAMES - reused, copy: reused, why: plan_ ? null : why, stretches: plan_ ? plan_.runs.filter((r) => r.old < 0).map((r) => [+(r.a / fps).toFixed(2), +(r.b / fps).toFixed(2)]) : [[0, +(FRAMES / fps).toFixed(2)]] }));
+    return;
+  }
   const copy = WHOLE && SMART_DIR && flag('--smart') ? smartPlan(path.resolve(flag('--smart'))) : null;
   if (copy) {
     const t0 = performance.now(), { once } = require('node:events'), draw = copy.runs.filter((r) => r.old < 0);
