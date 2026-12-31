@@ -39,6 +39,7 @@ try {
   mode = 'ok'; const n = sent.length, [f, g] = await Promise.all([yt.cover(id(1)), yt.cover(id(1))]);
   assert.equal(f, g); assert.ok(fs.readFileSync(f).equals(jpeg)); assert.equal(sent.length, n + 2, 'the smaller cover when there is no large one, asked for once');
   assert.throws(() => yt.cover('../../secret'));
+  assert.equal(yt.linkOf(id(1)), 'https://youtu.be/' + id(1)); for (const bad of ['', '../../secret', 'AAAAAAAAAA1&x', '-a https://x']) assert.throws(() => yt.linkOf(bad), (e) => e.status === 404, 'only video ids are opened');
   assert.ok(fs.existsSync(await yt.avatar(FACE)));
   for (const bad of ['http://yt3.ggpht.com/a', 'https://yt3.ggpht.com.example.com/a', 'https://yt3.ggpht.com@example.com/a', 'http://127.0.0.1:4477/api/state']) assert.throws(() => yt.avatar(bad), (e) => e.status === 404, bad);
   console.log('  ok  pictures: kept in the cache, only for video ids and the allowed picture servers');

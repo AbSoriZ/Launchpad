@@ -174,6 +174,13 @@ route('POST', '/api/projects/:id/youtube-search', async (ctx) => {
   json(ctx.res, store.mutateProject(p.id, (now) => { now.competitors = found; }));
 });
 route('DELETE', '/api/projects/:id/youtube-search', (ctx) => { ownWindow(ctx.req); json(ctx.res, store.mutateProject(ctx.p.id, (p) => { p.competitors = null; })); });
+// A result opens in this computer's own browser: the app's window has no address bar and no YouTube sign-in.
+route('POST', '/api/youtube/:id/open', (ctx) => {
+  ownWindow(ctx.req);
+  const [cmd, args] = openCommand(youtube.linkOf(ctx.p.id)), child = spawn(cmd, args, { detached: true, stdio: 'ignore', windowsHide: true });
+  child.once('error', () => json(ctx.res, { error: 'The browser could not be opened. Copy the link instead.' }, 500));
+  child.once('spawn', () => { child.unref(); json(ctx.res, { ok: true }); });
+});
 route('GET', '/media/youtube/:id', async (ctx) => { ownWindow(ctx.req); sendFile(ctx.res, await youtube.cover(ctx.p.id), { cache: true }); });
 route('GET', '/media/youtube-avatar', async (ctx) => { ownWindow(ctx.req); sendFile(ctx.res, await youtube.avatar(ctx.q.get('url') || ''), { cache: true }); });
 route('DELETE', '/api/projects/:id/thumbnails/:tid', (ctx) => json(ctx.res, store.removeThumbnail(ctx.p.id, ctx.p.tid)));

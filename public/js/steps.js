@@ -478,6 +478,10 @@ function previewOptions(device) {
   return { surface: pv.surface, device, theme: S.prefs.theme, draft: draftVideo({ title: lookTitle || undefined, thumbId: (mine && look.thumb) || undefined }), videos: ordered, slot,
     onMove: (slot) => { patch({ slot: Math.max(1, Math.min(slot, videos.length + 1)) }); previewRefresh?.(); },
     onReorder: ({ id, target }) => { const r = reorderVideos(ordered, slot, pv.surface, id, target); if (!r) return; saveOrder(pv.surface, r.ids); if (r.slot !== slot) patch({ slot: r.slot }); previewRefresh?.(); },
+    onMenu: (e, v) => popover(null, (close) => {
+      const item = (ic, label, fn) => h('button.menu-item', { type: 'button', onclick: () => { close(); fn(); } }, icon(ic), label);
+      return h('div.menu', { 'aria-label': v.title }, item('external', 'Open on YouTube', () => attempt(() => api.post(`/api/youtube/${v.id}/open`, {}))), item('link', 'Copy link', () => copyText(v.link, 'Link copied')));
+    }, { at: { x: e.clientX, y: e.clientY } }),
     channel: channelCard(), query: p.competitors?.query || p.idea?.keyword || p.title || '',
     onSurface: (surface) => { pv.surface = surface; savePrefs(); rerenderStep(); },
     onSearch: async (q) => {
@@ -566,7 +570,7 @@ function previewStep() {
   const bar = h('div.pv-bar', left, right);
 
   const status = h('div.pv-status', { title: 'Rearranging this preview leaves your projects unchanged.' }, icon('info', 14), h('span.pv-what',
-    pv.surface === 'channel' ? 'A channel page shows only its own videos.' : found ? `YouTube results for “${p.competitors.query}”. Drag any video to move it.` : videos.length ? 'Drag cards to rearrange the local preview.' : 'Type in the YouTube search bar and press Enter to see your thumbnail among real videos.'),
+    pv.surface === 'channel' ? 'A channel page shows only its own videos.' : found ? `YouTube results for “${p.competitors.query}”. Drag any video to move it. Right-click one to open it or copy its link.` : videos.length ? 'Drag cards to rearrange the local preview.' : 'Type in the YouTube search bar and press Enter to see your thumbnail among real videos.'),
     found ? h('button.link', { type: 'button', onclick: () => searchYouTube('') }, 'Remove results') : h('button.link', { type: 'button', onclick: otherSources }, 'Choose projects…'));
 
   const all = pv.device === 'all';

@@ -308,6 +308,20 @@ export function renderPreview(host, opts = {}) {
   });
   el.addEventListener('dragstart', (ev) => { if (ev.target.closest?.('.mock-card')) ev.preventDefault(); });
 
+  // Right-click on a video that is on YouTube (`link`): `onMenu(event, video)`. On Suggested the video being watched is the first one.
+  const linkedAt = (target) => {
+    const card = target.closest?.('.mock-card'), o = normalize(cur);
+    const v = card ? card.dataset.vid && o.videos.find((x) => String(x.id) === card.dataset.vid) : o.surface === 'watch' && target.closest?.('.mock-player, .mock-w, .mock-tv-now') ? o.videos[0] : null;
+    return v?.link && typeof cur.onMenu === 'function' ? v : null;
+  };
+  // the press itself selects the word under the pointer in WebKit, before the menu event
+  el.addEventListener('mousedown', (ev) => { if ((ev.button === 2 || (ev.button === 0 && ev.ctrlKey)) && linkedAt(ev.target)) ev.preventDefault(); });
+  el.addEventListener('contextmenu', (ev) => {
+    const v = linkedAt(ev.target); if (!v) return;
+    ev.preventDefault(); if (drag) dragEnd(null, true);   // Ctrl+click on a Mac starts as a grab
+    cur.onMenu(ev, v);
+  });
+
   el.addEventListener('submit', (ev) => {
     ev.preventDefault();
     const q = ev.target.querySelector('input').value.trim();

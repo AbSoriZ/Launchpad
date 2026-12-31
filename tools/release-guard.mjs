@@ -18,7 +18,7 @@ const sourceOnly = [
   'launcher/mac/Window.swift', 'launcher/mac/build.sh', 'launcher/mac/LaunchpadWindow',
   'test/audio-formats.mjs', 'test/canvas-color.mjs', 'test/desktop-packages.mjs', 'test/desktop-safety.mjs', 'test/edit-ask.mjs',
   'test/editor-commands.mjs', 'test/local-client.mjs', 'test/media-import.mjs',
-  'test/graphics-backdrop.mjs', 'test/project-zip.mjs', 'test/transfer.mjs', 'test/packaged-start.mjs', 'test/providers.mjs', 'test/restart-reload.mjs', 'test/script-newest.mjs',
+  'test/graphics-backdrop.mjs', 'test/project-zip.mjs', 'test/transfer.mjs', 'test/packaged-start.mjs', 'test/preview-links.mjs', 'test/providers.mjs', 'test/restart-reload.mjs', 'test/script-newest.mjs',
   'test/rebuild-guard.mjs', 'test/ripple-link.mjs', 'test/security.mjs', 'test/smart-export.mjs', 'test/smoke.mjs', 'test/tooltips.mjs', 'test/workspace-export.mjs', 'test/workspace-paths.mjs', 'test/youtube-search.mjs',
   'tools/browser-driver.mjs', 'tools/build-live.mjs', 'tools/desktop-files.json',
   'tools/make-mac-app.mjs', 'tools/native-zero-mask.patch', 'tools/package-app.mjs',

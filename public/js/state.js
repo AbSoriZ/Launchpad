@@ -190,7 +190,7 @@ export function localCards() {
 export function comparisonVideos() {
   if (S.prefs.preview.surface === 'channel') return { found: false, videos: localCards().filter(v => v.channelName === (channelOf()?.name || '')) };   // a channel page holds its own videos only
   const selection = S.prefs.comparisons?.[S.project.id];
-  const results = (S.project.competitors?.videos || []).map(v => ({ ...v, thumbUrl: '/media/youtube/' + v.id, channelAvatarUrl: v.avatar ? '/media/youtube-avatar?url=' + encodeURIComponent(v.avatar) : null, stats: [v.views, v.age].filter(Boolean).join(' · ') }));
+  const results = (S.project.competitors?.videos || []).map(v => ({ ...v, link: 'https://www.youtube.com/watch?v=' + v.id, thumbUrl: '/media/youtube/' + v.id, channelAvatarUrl: v.avatar ? '/media/youtube-avatar?url=' + encodeURIComponent(v.avatar) : null, stats: [v.views, v.age].filter(Boolean).join(' · ') }));
   // Search results are shown alone, like the page they come from; without a search, the other local projects.
   return { found: results.length > 0, videos: results.length ? results : localCards().filter(v => !selection || selection.includes(v.id)) };
 }

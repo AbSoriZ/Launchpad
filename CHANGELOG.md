@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Preview: right-click any real YouTube video to open it in your browser or copy its link.
 - Any sound file can go on a sound track: MP3, M4A, Opus, AIFF, a video's sound, any sample rate. Launchpad makes a WAV of it by itself and leaves the original alone. A file the preview cannot decode is played from a WAV copy. Before, some FLAC files were silent on Mac with no message.
 - A sound that cannot be played shows a message with its name.
 - Graphics that copy the video under them, such as a card with a live photo, show it in the preview. Before, the photo and tinted background could be empty (or black after a jump in the Mac app) while the exported video was right.

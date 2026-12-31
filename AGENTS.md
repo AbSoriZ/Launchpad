@@ -28,7 +28,7 @@ Run the focused tests for what changed. Add regression coverage for fixed behavi
 
 | Area | Commands |
 | --- | --- |
-| Timeline and browser interactions | `node test/editor-commands.mjs`, `node test/rebuild-guard.mjs`, `node test/tooltips.mjs`, `node test/graphics-backdrop.mjs` (Mac), `node test/audio-formats.mjs` |
+| Timeline and browser interactions | `node test/editor-commands.mjs`, `node test/rebuild-guard.mjs`, `node test/tooltips.mjs`, `node test/preview-links.mjs` (Mac), `node test/graphics-backdrop.mjs` (Mac), `node test/audio-formats.mjs` |
 | Export | `node test/smart-export.mjs`, `node test/workspace-export.mjs` |
 | Media and transfer | `node test/media-import.mjs`, `node test/project-zip.mjs`, `node test/transfer.mjs` |
 | Access and desktop integration | `node test/security.mjs`, `node test/desktop-safety.mjs` |
